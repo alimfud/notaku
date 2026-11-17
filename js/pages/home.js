@@ -1,6 +1,6 @@
 // pages/home.js
 
-import { getAllSaleSummaries, getProcessStatus, PROCESS_STATUS_LABEL } from '../services/saleService.js';
+import { getAllSaleSummaries, getProcessStatus, PROCESS_STATUS, PROCESS_STATUS_LABEL } from '../services/saleService.js';
 import { rupiah, dateShort, initials, escapeHtml, todayDbDate, dbDate } from '../format.js';
 import { STATUS_LABEL } from '../services/saleCalculation.js';
 import { navigate, setTopbarActions, setPageTitle } from '../app.js';
@@ -181,13 +181,17 @@ async function renderList(root) {
 
   listEl.innerHTML = summaries.map((s) => {
     const status = s.displayStatus;
-    const processLabel = PROCESS_STATUS_LABEL[getProcessStatus(s.sale)];
+    const processStatus = getProcessStatus(s.sale);
+    const processLabel = PROCESS_STATUS_LABEL[processStatus];
+    const pickedUp = processStatus === PROCESS_STATUS.PICKED_UP;
     const autoTag = s.sale.autoMarkedPaid ? ' <span class="home-layout-5">(otomatis)</span>' : '';
     const dateLabel = _sortBy === 'created'
       ? new Date(s.sale.createdAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
       : `${dateShort(s.sale.saleDate)} • ${s.sale.saleTime}`;
+    // Baris "SUDAH DIAMBIL" dibedakan lewat tint halus, bukan opacity —
+    // nama, tanggal, status, dan harga harus tetap terbaca jelas.
     return `
-      <button class="row" data-id="${escapeHtml(s.sale.id)}" style="opacity:${s.sale.completed ? 0.55 : 1};">
+      <button class="row${pickedUp ? ' row-done' : ''}" data-id="${escapeHtml(s.sale.id)}">
         <div class="avatar"><span>${initials(s.sale.customerName)}</span></div>
         <div class="row-body">
           <div class="row-title">${escapeHtml(s.sale.customerName)} <span class="home-layout-6">${processLabel}</span></div>
