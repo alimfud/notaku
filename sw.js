@@ -18,7 +18,7 @@
 // disimpan lokal dan di-precache, termasuk logo bawaan. Fitur inti (lihat/buat/ubah nota, produk,
 // pelanggan, laporan, cetak, backup lokal) semuanya tetap jalan offline.
 
-const CACHE_VERSION = 'notaku-web-v1.36.18'; // dibuat otomatis dari version.json
+const CACHE_VERSION = 'notaku-web-v1.36.19'; // dibuat otomatis dari version.json
 
 const CORE_ASSETS = [
   './',
@@ -121,6 +121,44 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
   );
   self.clients.claim();
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const route = event.notification?.data?.route || 'dashboard';
+  const targetUrl = new URL(`./#/${route.replace(/^\/+/, '')}`, self.registration.scope).href;
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      if ('focus' in client) {
+        await client.focus();
+        if ('navigate' in client) {
+          try { await client.navigate(targetUrl); } catch {}
+        }
+        return;
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(targetUrl);
+  })());
+});
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag !== 'notaku-reminder-check') return;
+  event.waitUntil((async () => {
+    try {
+      const reg = self.registration;
+      if (!reg?.showNotification) return;
+      await reg.showNotification('Pengingat NotaKu', {
+        body: 'Buka NotaKu untuk memeriksa jadwal pengambilan dan pembayaran hari ini.',
+        icon: './icons/icon-192.png?v=printer-2',
+        badge: './icons/icon-192.png?v=printer-2',
+        tag: 'notaku-reminder-nudge',
+        data: { route: 'dashboard' },
+      });
+    } catch (e) {
+      // ignore
+    }
+  })());
 });
 
 self.addEventListener('fetch', (event) => {

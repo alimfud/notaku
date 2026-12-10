@@ -64,7 +64,9 @@ const DEFAULTS = {
     notifyAutoPaid: true,
     notifyPickupDue: true,
     notifyPaymentDue: true,
+    systemEnabled: false,
     lastNotified: {},
+    lastSystemNotified: {},
   },
 
   // Kunci aplikasi (PIN lokal dan biometrik perangkat melalui WebAuthn).
@@ -141,7 +143,7 @@ export async function getSettings() {
         || (oldReminderIsDefault ? DEFAULT_WHATSAPP_REMINDER_PAYMENT_TEMPLATE : reminderTemplateForScenario(savedReminderTemplate, 'payment')),
       autoBackup: { ...DEFAULTS.autoBackup, ...cleanedExisting.autoBackup },
       security: { ...DEFAULTS.security, ...cleanedExisting.security },
-      notifications: { ...DEFAULTS.notifications, ...(cleanedExisting.notifications || {}), lastNotified: { ...(DEFAULTS.notifications.lastNotified || {}), ...((cleanedExisting.notifications || {}).lastNotified || {}) } },
+      notifications: { ...DEFAULTS.notifications, ...(cleanedExisting.notifications || {}), lastNotified: { ...(DEFAULTS.notifications.lastNotified || {}), ...((cleanedExisting.notifications || {}).lastNotified || {}) }, lastSystemNotified: { ...(DEFAULTS.notifications.lastSystemNotified || {}), ...((cleanedExisting.notifications || {}).lastSystemNotified || {}) } },
     };
     return _cache;
   }
@@ -166,6 +168,7 @@ export async function saveSettings(partial) {
       ...(current.notifications || {}),
       ...normalized.notifications,
       lastNotified: { ...((current.notifications || {}).lastNotified || {}), ...((normalized.notifications || {}).lastNotified || {}) },
+      lastSystemNotified: { ...((current.notifications || {}).lastSystemNotified || {}), ...((normalized.notifications || {}).lastSystemNotified || {}) },
     };
   }
   await db.put('settings', updated);

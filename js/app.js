@@ -42,16 +42,49 @@ globalSearchButton?.addEventListener('click', openGlobalSearch);
 notificationButton?.addEventListener('click', openNotificationPanel);
 
 
+async function showSystemNotifications(items) {
+  if (!items.length) return [];
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return [];
+  const reg = await navigator.serviceWorker?.ready;
+  const shown = [];
+  for (const item of items.slice(0, 3)) {
+    const options = {
+      body: item.message,
+      icon: './icons/icon-192.png?v=printer-2',
+      badge: './icons/icon-192.png?v=printer-2',
+      tag: item.id,
+      renotify: false,
+      data: { route: `sale/${encodeURIComponent(item.saleId)}`, id: item.id },
+      vibrate: [120, 60, 120],
+      requireInteraction: item.priority <= 1,
+    };
+    try {
+      if (reg?.showNotification) await reg.showNotification(item.title, options);
+      else new Notification(item.title, options);
+      shown.push(item.id);
+    } catch (e) {
+      console.error('[notifications] system notify failed', e);
+    }
+  }
+  return shown;
+}
+
 async function refreshNotificationBadge() {
   if (!notificationBadge) return;
   try {
-    const { getAppNotifications } = await import('./services/notificationService.js');
-    const { unread } = await getAppNotifications();
+    const { getAppNotifications, markSystemNotificationsShown } = await import('./services/notificationService.js');
+    const { unread, pendingSystem, config } = await getAppNotifications();
     const count = unread.length;
     notificationBadge.textContent = count > 99 ? '99+' : String(count);
     notificationBadge.classList.toggle('hidden', count === 0);
     notificationButton?.setAttribute('aria-label', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
     notificationButton?.setAttribute('title', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
+
+    if (config.enabled && config.systemEnabled && pendingSystem.length) {
+      const shown = await showSystemNotifications(pendingSystem);
+      if (shown.length) await markSystemNotificationsShown(shown);
+      // Sisa notifikasi (di atas batas 3 per cek) akan dicoba lagi pada cek berikutnya.
+    }
   } catch (e) {
     console.error('[notifications] badge refresh failed', e);
   }
@@ -529,8 +562,11 @@ import('./installPrompt.js').then(({ initInstallPrompt }) => initInstallPrompt()
   scheduleAutomaticStatusRollover();
   setInterval(() => checkAutomaticBackup(), 60000);
   setInterval(() => checkAutomaticSync(), 60000);
+  setInterval(() => refreshNotificationBadge(), 15 * 60000);
   window.addEventListener('online', checkAutomaticBackup);
   window.addEventListener('online', () => checkAutomaticSync({ force: true, promptIfNeeded: true }));
+
+  registerReminderBackgroundSync();
 
   // Ulangi pengecekan tiap kali aplikasi kembali aktif (mis. HP dibuka lagi
   // setelah dikunci) — ini bagian dari pendekatan "catch-up" untuk aturan

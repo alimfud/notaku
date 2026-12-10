@@ -1,4 +1,4 @@
 {
-  "version": "1.36.18",
-  "notes": "Menambahkan notifikasi dalam aplikasi dan pengaturan pengingat pengambilan, pembayaran, serta status lunas otomatis."
+  "version": "1.36.19",
+  "notes": "Menambahkan izin popup notifikasi perangkat, tes notifikasi, dan penanganan klik notifikasi service worker."
 }

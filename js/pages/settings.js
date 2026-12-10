@@ -303,13 +303,25 @@ async function renderNotifications(root) {
   const settings = await getSettings();
   const config = getNotificationConfig(settings);
   const days = new Set(Array.isArray(config.pickupDays) ? config.pickupDays.map(Number) : [7, 3]);
+  const permission = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const permissionLabel = permission === 'granted' ? 'Diizinkan' : permission === 'denied' ? 'Ditolak browser' : permission === 'unsupported' ? 'Tidak didukung browser ini' : 'Belum diminta';
   const dayOption = (value, label) => `<label class="settings-store-name-toggle"><div><div class="settings-label">${label}</div><div class="row-meta">Pengingat sebelum tanggal pengambilan.</div></div><input class="settings-checkbox" type="checkbox" name="pickupDay" value="${value}" ${days.has(value) ? 'checked' : ''}></label>`;
   root.innerHTML = `
     <div class="settings-simple-page">
-      <div class="settings-page-intro"><h2>Pengaturan Notifikasi</h2><p>Pilih peringatan yang ingin ditampilkan saat aplikasi dibuka. Notifikasi ini muncul di dalam aplikasi NotaKu.</p></div>
+      <div class="settings-page-intro"><h2>Pengaturan Notifikasi</h2><p>Atur pengingat NotaKu. Notifikasi dalam aplikasi selalu bisa dipakai; popup sistem butuh izin browser.</p></div>
       <section class="settings-whatsapp-card">
         <div class="settings-whatsapp-heading"><div><b>Notifikasi aktif</b><small>Matikan jika kamu tidak ingin melihat pengingat otomatis.</small></div></div>
-        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan notifikasi</div><div class="row-meta">Tampilkan pengingat saat aplikasi dibuka atau kembali aktif.</div></div><input class="settings-checkbox" id="notifEnabled" type="checkbox" ${config.enabled ? 'checked' : ''}></label>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan notifikasi</div><div class="row-meta">Tampilkan pengingat di aplikasi NotaKu.</div></div><input class="settings-checkbox" id="notifEnabled" type="checkbox" ${config.enabled ? 'checked' : ''}></label>
+      </section>
+      <section class="settings-whatsapp-card">
+        <div class="settings-whatsapp-heading"><div><b>Popup notifikasi perangkat</b><small>Minta izin browser agar pengingat muncul sebagai notifikasi sistem.</small></div></div>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan popup sistem</div><div class="row-meta">Saat ada pengingat baru, NotaKu akan menampilkan popup notifikasi perangkat (bunyi mengikuti pengaturan notifikasi perangkat Anda).</div></div><input class="settings-checkbox" id="notifSystemEnabled" type="checkbox" ${config.systemEnabled ? 'checked' : ''}></label>
+        <div class="settings-help-note" style="margin-top:10px;">Status izin browser: <b id="notifPermissionLabel">${permissionLabel}</b></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+          <button class="btn secondary small" type="button" id="btnAskNotifPermission">Minta Izin Notifikasi</button>
+          <button class="btn secondary small" type="button" id="btnTestNotif">Kirim Tes Notifikasi</button>
+        </div>
+        <div class="settings-help-note" style="margin-top:10px;">Catatan: popup sistem bisa muncul saat NotaKu mendeteksi pengingat baru. Pada web/PWA, tampilan saat aplikasi benar-benar tertutup bergantung pada dukungan browser/OS (mis. PWA terpasang dan pemeriksaan latar belakang yang diizinkan browser). Tanpa server push, browser tidak dapat menjamin jadwal notifikasi saat aplikasi tidak pernah dibuka.</div>
       </section>
       <section class="settings-whatsapp-card">
         <div class="settings-whatsapp-heading"><div><b>Pengingat pengambilan</b><small>Pilih waktu pengingat sebelum tanggal pengambilan nota.</small></div></div>
@@ -330,12 +342,52 @@ async function renderNotifications(root) {
       </div>
     </div>`;
 
+  root.querySelector('#btnAskNotifPermission').onclick = async () => {
+    if (typeof Notification === 'undefined') { toast('Browser tidak mendukung notifikasi.'); return; }
+    const result = await Notification.requestPermission();
+    root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
+    if (result === 'granted') {
+      await saveSettings({ notifications: { ...config, systemEnabled: true } });
+      const cb = root.querySelector('#notifSystemEnabled');
+      if (cb) cb.checked = true;
+      toast('Izin notifikasi diberikan.');
+    } else {
+      toast('Izin notifikasi belum diberikan.');
+    }
+  };
+
+  root.querySelector('#btnTestNotif').onclick = async () => {
+    if (typeof Notification === 'undefined') { toast('Browser tidak mendukung notifikasi.'); return; }
+    if (Notification.permission !== 'granted') {
+      const result = await Notification.requestPermission();
+      root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
+      if (result !== 'granted') { toast('Izin notifikasi diperlukan.'); return; }
+    }
+    try {
+      const reg = await navigator.serviceWorker?.ready;
+      const payload = { body: 'Ini tes popup notifikasi NotaKu.', icon: './icons/icon-192.png?v=printer-2', badge: './icons/icon-192.png?v=printer-2', tag: 'notaku-test', renotify: true, data: { route: 'settings/notifications' } };
+      if (reg?.showNotification) await reg.showNotification('Notifikasi NotaKu aktif', payload);
+      else new Notification('Notifikasi NotaKu aktif', payload);
+      toast('Notifikasi tes dikirim.');
+    } catch (e) {
+      console.error('[notifications] test failed', e);
+      toast('Gagal mengirim notifikasi tes.');
+    }
+  };
+
   root.querySelector('#saveNotifications').onclick = async () => {
     const pickupDays = [...root.querySelectorAll('input[name="pickupDay"]:checked')].map((el) => Number(el.value));
+    const systemEnabled = root.querySelector('#notifSystemEnabled').checked;
+    if (systemEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      const result = await Notification.requestPermission();
+      root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
+      if (result !== 'granted') toast('Popup sistem belum diizinkan oleh browser.');
+    }
     await saveSettings({
       notifications: {
         ...config,
         enabled: root.querySelector('#notifEnabled').checked,
+        systemEnabled,
         pickupDays: pickupDays.length ? pickupDays : [7, 3],
         notifyPickupDue: root.querySelector('#notifPickupDue').checked,
         notifyPaymentDue: root.querySelector('#notifPaymentDue').checked,

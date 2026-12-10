@@ -19,10 +19,24 @@ function makeItem({ id, type, title, message, saleId, date, priority = 2 }) {
   return { id, type, title, message, saleId, date, priority };
 }
 
+export function getNotificationConfig(settings) {
+  return {
+    enabled: true,
+    pickupDays: [7, 3],
+    notifyAutoPaid: true,
+    notifyPickupDue: true,
+    notifyPaymentDue: true,
+    systemEnabled: false,
+    lastNotified: {},
+    lastSystemNotified: {},
+    ...(settings?.notifications || {}),
+  };
+}
+
 export async function getAppNotifications() {
   const settings = await getSettings();
-  const config = { enabled: true, pickupDays: [7, 3], notifyAutoPaid: true, notifyPickupDue: true, notifyPaymentDue: true, ...(settings.notifications || {}) };
-  if (!config.enabled) return { items: [], config };
+  const config = getNotificationConfig(settings);
+  if (!config.enabled) return { items: [], unread: [], pendingSystem: [], config };
 
   const today = todayDbDate();
   const pickupDays = normalizeDays(config.pickupDays);
@@ -97,30 +111,41 @@ export async function getAppNotifications() {
   }
 
   const lastNotified = config.lastNotified || {};
+  const lastSystemNotified = config.lastSystemNotified || {};
   const unread = items.filter((item) => !lastNotified[item.id]);
+  const pendingSystem = items.filter((item) => !lastSystemNotified[item.id]);
   items.sort((a, b) => a.priority - b.priority || String(a.date).localeCompare(String(b.date)));
   unread.sort((a, b) => a.priority - b.priority || String(a.date).localeCompare(String(b.date)));
-  return { items, unread, config, today };
+  pendingSystem.sort((a, b) => a.priority - b.priority || String(a.date).localeCompare(String(b.date)));
+  return { items, unread, pendingSystem, config, today };
+}
+
+function pruneMap(map, limit = 500) {
+  return Object.fromEntries(Object.entries(map || {}).sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, limit));
 }
 
 export async function markNotificationsRead(ids) {
   if (!Array.isArray(ids) || !ids.length) return;
   const settings = await getSettings();
-  const current = settings.notifications || {};
+  const current = getNotificationConfig(settings);
   const lastNotified = { ...(current.lastNotified || {}) };
   const stamp = new Date().toISOString();
   for (const id of ids) lastNotified[id] = stamp;
-  // Keep map bounded.
-  const entries = Object.entries(lastNotified).sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 400);
-  await saveSettings({ notifications: { ...current, lastNotified: Object.fromEntries(entries) } });
+  await saveSettings({ notifications: { ...current, lastNotified: pruneMap(lastNotified) } });
+}
+
+export async function markSystemNotificationsShown(ids) {
+  if (!Array.isArray(ids) || !ids.length) return;
+  const settings = await getSettings();
+  const current = getNotificationConfig(settings);
+  const lastSystemNotified = { ...(current.lastSystemNotified || {}) };
+  const stamp = new Date().toISOString();
+  for (const id of ids) lastSystemNotified[id] = stamp;
+  await saveSettings({ notifications: { ...current, lastSystemNotified: pruneMap(lastSystemNotified) } });
 }
 
 export async function clearNotificationHistory() {
   const settings = await getSettings();
-  const current = settings.notifications || {};
-  await saveSettings({ notifications: { ...current, lastNotified: {} } });
-}
-
-export function getNotificationConfig(settings) {
-  return { enabled: true, pickupDays: [7, 3], notifyAutoPaid: true, notifyPickupDue: true, notifyPaymentDue: true, ...(settings?.notifications || {}) };
+  const current = getNotificationConfig(settings);
+  await saveSettings({ notifications: { ...current, lastNotified: {}, lastSystemNotified: {} } });
 }
