@@ -57,6 +57,16 @@ const DEFAULTS = {
   maskCustomerPhone: true,  // kalau true, nomor HP pelanggan di struk cuma tampil 3 digit terakhir
   customerPhoneDisplay: 'LAST3', // FULL | LAST3 | HIDDEN
 
+  // Notifikasi dalam aplikasi
+  notifications: {
+    enabled: true,
+    pickupDays: [7, 3],
+    notifyAutoPaid: true,
+    notifyPickupDue: true,
+    notifyPaymentDue: true,
+    lastNotified: {},
+  },
+
   // Kunci aplikasi (PIN lokal dan biometrik perangkat melalui WebAuthn).
   security: {
     pinEnabled: false,
@@ -131,6 +141,7 @@ export async function getSettings() {
         || (oldReminderIsDefault ? DEFAULT_WHATSAPP_REMINDER_PAYMENT_TEMPLATE : reminderTemplateForScenario(savedReminderTemplate, 'payment')),
       autoBackup: { ...DEFAULTS.autoBackup, ...cleanedExisting.autoBackup },
       security: { ...DEFAULTS.security, ...cleanedExisting.security },
+      notifications: { ...DEFAULTS.notifications, ...(cleanedExisting.notifications || {}), lastNotified: { ...(DEFAULTS.notifications.lastNotified || {}), ...((cleanedExisting.notifications || {}).lastNotified || {}) } },
     };
     return _cache;
   }
@@ -149,6 +160,14 @@ export async function saveSettings(partial) {
   if (Object.hasOwn(normalized, 'whatsappReminderPickupTemplate')) normalized.whatsappReminderPickupTemplate = normalized.whatsappReminderPickupTemplate?.trim() || DEFAULT_WHATSAPP_REMINDER_PICKUP_TEMPLATE;
   if (Object.hasOwn(normalized, 'whatsappReminderPaymentTemplate')) normalized.whatsappReminderPaymentTemplate = normalized.whatsappReminderPaymentTemplate?.trim() || DEFAULT_WHATSAPP_REMINDER_PAYMENT_TEMPLATE;
   const updated = { ...current, ...normalized, id: 1 };
+  if (normalized.notifications) {
+    updated.notifications = {
+      ...DEFAULTS.notifications,
+      ...(current.notifications || {}),
+      ...normalized.notifications,
+      lastNotified: { ...((current.notifications || {}).lastNotified || {}), ...((normalized.notifications || {}).lastNotified || {}) },
+    };
+  }
   await db.put('settings', updated);
   _cache = updated;
   return updated;

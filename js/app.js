@@ -21,6 +21,8 @@ import { escapeHtml } from './format.js';
 const pageRoot = document.getElementById('pageRoot');
 const topbarActionsEl = document.getElementById('topbarActions');
 const globalSearchButton = document.getElementById('btnGlobalSearch');
+const notificationButton = document.getElementById('btnNotifications');
+const notificationBadge = document.getElementById('notifBadge');
 const themeToggleButton = document.getElementById('btnThemeToggle');
 const pageTitleEl = document.getElementById('pageTitle');
 const btnBack = document.getElementById('btnBack');
@@ -37,6 +39,73 @@ initTheme();
 initBottomNavIndicator(bottomnav); // lekukan + bubble menu bawah (mobile)
 initMotion(); // animasi angka: ringkasan menghitung naik
 globalSearchButton?.addEventListener('click', openGlobalSearch);
+notificationButton?.addEventListener('click', openNotificationPanel);
+
+
+async function refreshNotificationBadge() {
+  if (!notificationBadge) return;
+  try {
+    const { getAppNotifications } = await import('./services/notificationService.js');
+    const { unread } = await getAppNotifications();
+    const count = unread.length;
+    notificationBadge.textContent = count > 99 ? '99+' : String(count);
+    notificationBadge.classList.toggle('hidden', count === 0);
+    notificationButton?.setAttribute('aria-label', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
+    notificationButton?.setAttribute('title', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
+  } catch (e) {
+    console.error('[notifications] badge refresh failed', e);
+  }
+}
+
+async function openNotificationPanel() {
+  if (document.querySelector('.notif-panel-backdrop')) return;
+  const { getAppNotifications, markNotificationsRead } = await import('./services/notificationService.js');
+  const { items, unread } = await getAppNotifications();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'notif-panel-backdrop';
+  backdrop.innerHTML = `
+    <section class="notif-panel" role="dialog" aria-modal="true" aria-label="Notifikasi">
+      <div class="notif-panel-head">
+        <div><h3>Notifikasi</h3><small style="color:var(--muted,#6b7280)">${items.length ? `${items.length} pengingat aktif` : 'Tidak ada pengingat aktif'}</small></div>
+        <div class="notif-panel-actions">
+          <button type="button" class="notif-link-btn" id="notifSettingsBtn">Pengaturan</button>
+          <button type="button" class="notif-link-btn" id="notifCloseBtn">Tutup</button>
+        </div>
+      </div>
+      <div class="notif-panel-list">
+        ${items.length ? items.map((item) => `
+          <button class="notif-item" data-route="sale/${escapeHtml(encodeURIComponent(item.saleId))}" data-id="${escapeHtml(item.id)}" data-type="${escapeHtml(item.type)}">
+            <span class="notif-item-dot" aria-hidden="true"></span>
+            <span>
+              <span class="notif-item-title">${escapeHtml(item.title)}</span>
+              <span class="notif-item-msg">${escapeHtml(item.message)}</span>
+            </span>
+          </button>`).join('') : '<div class="notif-empty">Belum ada notifikasi. Pengingat pickup, pembayaran, dan status lunas otomatis akan muncul di sini.</div>'}
+      </div>
+      <div class="notif-foot">
+        <small>${unread.length ? `${unread.length} belum dibaca` : 'Semua sudah dibaca'}</small>
+        <button type="button" class="notif-link-btn" id="notifMarkReadBtn">Tandai dibaca</button>
+      </div>
+    </section>`;
+  const close = () => backdrop.remove();
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  backdrop.querySelector('#notifCloseBtn').onclick = close;
+  backdrop.querySelector('#notifSettingsBtn').onclick = () => { close(); navigate('settings/notifications'); };
+  backdrop.querySelector('#notifMarkReadBtn').onclick = async () => {
+    await markNotificationsRead(items.map((i) => i.id));
+    await refreshNotificationBadge();
+    close();
+  };
+  backdrop.querySelectorAll('.notif-item[data-route]').forEach((btn) => {
+    btn.onclick = async () => {
+      await markNotificationsRead([btn.dataset.id]);
+      close();
+      navigate(btn.dataset.route);
+      refreshNotificationBadge();
+    };
+  });
+  document.body.appendChild(backdrop);
+}
 
 async function openGlobalSearch() {
   if (document.querySelector('.global-search-backdrop')) return;
@@ -530,6 +599,7 @@ async function runBackgroundChecks() {
   await refreshAutomaticStatuses();
 
   await checkAutomaticBackup();
+  await refreshNotificationBadge();
 }
 
 async function checkAutomaticBackup() {

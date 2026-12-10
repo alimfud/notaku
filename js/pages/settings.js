@@ -2,6 +2,7 @@
 
 import { getSettings, saveSettings } from '../services/settingsService.js';
 import { OWNER_NAME, OWNER_WHATSAPP } from '../config.js';
+import { getNotificationConfig, clearNotificationHistory } from '../services/notificationService.js';
 import { createBackupBlob, downloadBackup, restoreFromFile, getBackupSummary, compareBackupFile } from '../services/backupService.js';
 import { importLegacyFile } from '../services/legacyImportService.js';
 import { escapeHtml, toWhatsAppNumber } from '../format.js';
@@ -60,6 +61,7 @@ export async function render(root, params) {
   const sub = params[0];
   if (sub === 'store') return renderStore(root);
   if (sub === 'whatsapp') return renderWhatsapp(root);
+  if (sub === 'notifications') return renderNotifications(root);
   if (sub === 'invoice') return renderInvoice(root);
   if (sub === 'printer') return renderPrinter(root);
   if (sub === 'qris') return renderQris(root);
@@ -91,6 +93,7 @@ function renderHub(root) {
       <div class="settings-spacer"></div>
       ${tile('🏪', 'Info Toko', 'Nama, alamat, telepon toko', 'settings/store')}
       ${tile('💬', 'Format WhatsApp', 'Atur format nota dan pengingat pelanggan', 'settings/whatsapp')}
+      ${tile('🔔', 'Notifikasi', 'Atur pengingat pickup, pembayaran, dan status lunas', 'settings/notifications')}
       ${tile('🧾', 'Nomor Nota', 'Prefix, digit, mode reset nomor', 'settings/invoice')}
       ${tile('🖨️', 'Printer', 'Ukuran kertas & printer Bluetooth', 'settings/printer')}
       ${tile('🔳', 'QRIS', 'Tampilkan kode QRIS di struk belum lunas', 'settings/qris')}
@@ -292,6 +295,59 @@ async function renderWhatsapp(root) {
   };
   root.querySelector('#saveWhatsappTemplatesTop').onclick = saveWhatsappTemplates;
   root.querySelector('#saveWhatsappTemplates').onclick = saveWhatsappTemplates;
+}
+
+async function renderNotifications(root) {
+  setPageTitle('Notifikasi');
+  setTopbarActions([]);
+  const settings = await getSettings();
+  const config = getNotificationConfig(settings);
+  const days = new Set(Array.isArray(config.pickupDays) ? config.pickupDays.map(Number) : [7, 3]);
+  const dayOption = (value, label) => `<label class="settings-store-name-toggle"><div><div class="settings-label">${label}</div><div class="row-meta">Pengingat sebelum tanggal pengambilan.</div></div><input class="settings-checkbox" type="checkbox" name="pickupDay" value="${value}" ${days.has(value) ? 'checked' : ''}></label>`;
+  root.innerHTML = `
+    <div class="settings-simple-page">
+      <div class="settings-page-intro"><h2>Pengaturan Notifikasi</h2><p>Pilih peringatan yang ingin ditampilkan saat aplikasi dibuka. Notifikasi ini muncul di dalam aplikasi NotaKu.</p></div>
+      <section class="settings-whatsapp-card">
+        <div class="settings-whatsapp-heading"><div><b>Notifikasi aktif</b><small>Matikan jika kamu tidak ingin melihat pengingat otomatis.</small></div></div>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan notifikasi</div><div class="row-meta">Tampilkan pengingat saat aplikasi dibuka atau kembali aktif.</div></div><input class="settings-checkbox" id="notifEnabled" type="checkbox" ${config.enabled ? 'checked' : ''}></label>
+      </section>
+      <section class="settings-whatsapp-card">
+        <div class="settings-whatsapp-heading"><div><b>Pengingat pengambilan</b><small>Pilih waktu pengingat sebelum tanggal pengambilan nota.</small></div></div>
+        ${dayOption(7, '7 hari sebelum pengambilan')}
+        ${dayOption(3, '3 hari sebelum pengambilan')}
+        ${dayOption(1, '1 hari sebelum pengambilan')}
+        ${dayOption(0, 'Hari pengambilan (H-0)')}
+      </section>
+      <section class="settings-whatsapp-card">
+        <div class="settings-whatsapp-heading"><div><b>Jenis notifikasi lain</b><small>Pilih kejadian yang perlu diberi peringatan.</small></div></div>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Pengambilan terlewat</div><div class="row-meta">Ingatkan jika tanggal pengambilan sudah lewat tapi pesanan belum diambil.</div></div><input class="settings-checkbox" id="notifPickupDue" type="checkbox" ${config.notifyPickupDue ? 'checked' : ''}></label>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Sisa pembayaran</div><div class="row-meta">Ingatkan jika nota belum lunas menjelang/sampai tanggal pengambilan.</div></div><input class="settings-checkbox" id="notifPaymentDue" type="checkbox" ${config.notifyPaymentDue ? 'checked' : ''}></label>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Status lunas otomatis</div><div class="row-meta">Ingatkan ketika nota ditandai LUNAS otomatis oleh sistem.</div></div><input class="settings-checkbox" id="notifAutoPaid" type="checkbox" ${config.notifyAutoPaid ? 'checked' : ''}></label>
+      </section>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="saveNotifications">Simpan Pengaturan Notifikasi</button>
+        <button class="btn secondary" id="resetNotifHistory" type="button">Reset Riwayat Notifikasi</button>
+      </div>
+    </div>`;
+
+  root.querySelector('#saveNotifications').onclick = async () => {
+    const pickupDays = [...root.querySelectorAll('input[name="pickupDay"]:checked')].map((el) => Number(el.value));
+    await saveSettings({
+      notifications: {
+        ...config,
+        enabled: root.querySelector('#notifEnabled').checked,
+        pickupDays: pickupDays.length ? pickupDays : [7, 3],
+        notifyPickupDue: root.querySelector('#notifPickupDue').checked,
+        notifyPaymentDue: root.querySelector('#notifPaymentDue').checked,
+        notifyAutoPaid: root.querySelector('#notifAutoPaid').checked,
+      },
+    });
+    toast('Pengaturan notifikasi disimpan');
+  };
+  root.querySelector('#resetNotifHistory').onclick = async () => {
+    await clearNotificationHistory();
+    toast('Riwayat notifikasi dibersihkan');
+  };
 }
 
 async function renderStore(root) {

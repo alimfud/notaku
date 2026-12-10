@@ -18,7 +18,7 @@
 // disimpan lokal dan di-precache, termasuk logo bawaan. Fitur inti (lihat/buat/ubah nota, produk,
 // pelanggan, laporan, cetak, backup lokal) semuanya tetap jalan offline.
 
-const CACHE_VERSION = 'notaku-web-v1.36.17'; // dibuat otomatis dari version.json
+const CACHE_VERSION = 'notaku-web-v1.36.18'; // dibuat otomatis dari version.json
 
 const CORE_ASSETS = [
   './',
@@ -96,6 +96,7 @@ const CORE_ASSETS = [
   './js/services/saleService.js',
   './js/services/saleDraftService.js',
   './js/services/reminderService.js',
+  './js/services/notificationService.js',
   './js/services/automaticSettlement.js',
   './js/services/settingsService.js',
   './js/services/sqlJsLoader.js',
