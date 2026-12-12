@@ -3,12 +3,22 @@
 import { getSettings, saveSettings } from '../services/settingsService.js';
 import { OWNER_NAME, OWNER_WHATSAPP } from '../config.js';
 import { getNotificationConfig, clearNotificationHistory } from '../services/notificationService.js';
+import { speakNotification } from '../services/notificationSpeech.js';
 import { createBackupBlob, downloadBackup, restoreFromFile, getBackupSummary, compareBackupFile } from '../services/backupService.js';
 import { importLegacyFile } from '../services/legacyImportService.js';
 import { escapeHtml, toWhatsAppNumber } from '../format.js';
 import { confirmDialog, alertDialog, openSheet } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
 import { navigate, setPageTitle, setTopbarActions, checkForUpdate } from '../app.js';
+import { isNativeApp } from '../native.js';
+import {
+  getExactAlarmPermission,
+  getLocalNotificationPermission,
+  openExactAlarmSettings,
+  requestLocalNotificationPermission,
+  scheduleNativeReminderNotifications,
+  scheduleTestLocalNotification,
+} from '../services/nativeLocalNotificationService.js';
 import { APP_VERSION } from '../version.js';
 import { receiptLogo, logoWidth } from '../services/receiptLogo.js';
 import * as db from '../db.js';
@@ -302,26 +312,40 @@ async function renderNotifications(root) {
   setTopbarActions([]);
   const settings = await getSettings();
   const config = getNotificationConfig(settings);
+  const nativeApp = isNativeApp();
   const days = new Set(Array.isArray(config.pickupDays) ? config.pickupDays.map(Number) : [7, 3]);
-  const permission = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-  const permissionLabel = permission === 'granted' ? 'Diizinkan' : permission === 'denied' ? 'Ditolak browser' : permission === 'unsupported' ? 'Tidak didukung browser ini' : 'Belum diminta';
+  const nativePermission = nativeApp ? await getLocalNotificationPermission() : null;
+  const exactAlarmPermission = nativeApp ? await getExactAlarmPermission() : null;
+  const permission = nativeApp ? nativePermission.display : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const speechSupported = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+  const permissionLabel = permission === 'granted' ? 'Diizinkan' : permission === 'denied' ? `Ditolak ${nativeApp ? 'Android' : 'browser'}` : permission === 'unsupported' ? 'Tidak didukung browser ini' : 'Belum diminta';
+  const exactAlarmGranted = exactAlarmPermission?.exact_alarm === 'granted';
+  const reminderTime = /^([01]\d|2[0-3]):([0-5]\d)$/.test(config.reminderTime || '') ? config.reminderTime : '05:00';
   const dayOption = (value, label) => `<label class="settings-store-name-toggle"><div><div class="settings-label">${label}</div><div class="row-meta">Pengingat sebelum tanggal pengambilan.</div></div><input class="settings-checkbox" type="checkbox" name="pickupDay" value="${value}" ${days.has(value) ? 'checked' : ''}></label>`;
   root.innerHTML = `
     <div class="settings-simple-page">
-      <div class="settings-page-intro"><h2>Pengaturan Notifikasi</h2><p>Atur pengingat NotaKu. Notifikasi dalam aplikasi selalu bisa dipakai; popup sistem butuh izin browser.</p></div>
+      <div class="settings-page-intro"><h2>Pengaturan Notifikasi</h2><p>Atur pengingat NotaKu. Popup sistem memerlukan izin notifikasi dari perangkat.</p></div>
       <section class="settings-whatsapp-card">
         <div class="settings-whatsapp-heading"><div><b>Notifikasi aktif</b><small>Matikan jika kamu tidak ingin melihat pengingat otomatis.</small></div></div>
         <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan notifikasi</div><div class="row-meta">Tampilkan pengingat di aplikasi NotaKu.</div></div><input class="settings-checkbox" id="notifEnabled" type="checkbox" ${config.enabled ? 'checked' : ''}></label>
       </section>
       <section class="settings-whatsapp-card">
-        <div class="settings-whatsapp-heading"><div><b>Popup notifikasi perangkat</b><small>Minta izin browser agar pengingat muncul sebagai notifikasi sistem.</small></div></div>
-        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan popup sistem</div><div class="row-meta">Saat ada pengingat baru, NotaKu akan menampilkan popup notifikasi perangkat (bunyi mengikuti pengaturan notifikasi perangkat Anda).</div></div><input class="settings-checkbox" id="notifSystemEnabled" type="checkbox" ${config.systemEnabled ? 'checked' : ''}></label>
-        <div class="settings-help-note" style="margin-top:10px;">Status izin browser: <b id="notifPermissionLabel">${permissionLabel}</b></div>
+        <div class="settings-whatsapp-heading"><div><b>Popup notifikasi perangkat</b><small>Izinkan notifikasi agar pengingat dapat tampil di layar perangkat.</small></div></div>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Aktifkan popup sistem</div><div class="row-meta">${nativeApp ? 'APK menjadwalkan pengingat langsung di perangkat, termasuk saat aplikasi ditutup. Notifikasi tampil dan berbunyi sesuai pengaturan Android.' : 'Saat ada pengingat baru, NotaKu akan menampilkan popup notifikasi perangkat (bunyi mengikuti pengaturan notifikasi perangkat Anda).'}</div></div><input class="settings-checkbox" id="notifSystemEnabled" type="checkbox" ${config.systemEnabled ? 'checked' : ''}></label>
+        <div class="settings-help-note" style="margin-top:10px;">Status izin notifikasi: <b id="notifPermissionLabel">${permissionLabel}</b></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
           <button class="btn secondary small" type="button" id="btnAskNotifPermission">Minta Izin Notifikasi</button>
           <button class="btn secondary small" type="button" id="btnTestNotif">Kirim Tes Notifikasi</button>
         </div>
-        <div class="settings-help-note" style="margin-top:10px;">Catatan: popup sistem bisa muncul saat NotaKu mendeteksi pengingat baru. Pada web/PWA, tampilan saat aplikasi benar-benar tertutup bergantung pada dukungan browser/OS (mis. PWA terpasang dan pemeriksaan latar belakang yang diizinkan browser). Tanpa server push, browser tidak dapat menjamin jadwal notifikasi saat aplikasi tidak pernah dibuka.</div>
+        ${nativeApp ? `<div class="settings-help-note" style="margin-top:10px;">Alarm tepat waktu Android: <b id="exactAlarmPermissionLabel">${exactAlarmGranted ? 'Diizinkan' : 'Belum diizinkan'}</b>. Tanpa izin ini, Android masih dapat menampilkan notifikasi tetapi mungkin terlambat saat mode hemat daya aktif.</div>
+          <button class="btn secondary small ${exactAlarmGranted ? 'hidden' : ''}" type="button" id="btnExactAlarmPermission">Izinkan alarm tepat waktu</button>
+          <label class="field" style="margin-top:12px;"><span>Jam pengingat pada hari yang dipilih</span><input id="notifReminderTime" type="time" value="${reminderTime}"><small>Waktu setempat perangkat. Notifikasi di layar kunci mengikuti pengaturan privasi Android.</small></label>`
+          : '<div class="settings-help-note" style="margin-top:10px;">Catatan: popup sistem bisa muncul saat NotaKu mendeteksi pengingat baru. Pada web/PWA, browser tidak dapat menjamin jadwal notifikasi saat aplikasi benar-benar tertutup tanpa server push.</div>'}
+      </section>
+      <section class="settings-whatsapp-card">
+        <div class="settings-whatsapp-heading"><div><b>Suara notifikasi</b><small>Bacakan isi pengingat menggunakan suara bahasa Indonesia.</small></div></div>
+        <label class="settings-store-name-toggle"><div><div class="settings-label">Bacakan isi notifikasi</div><div class="row-meta">Suara hanya diputar saat NotaKu terbuka dan aktif. Notifikasi saat aplikasi tertutup tetap mengikuti dukungan browser dan bunyi perangkat.</div></div><input class="settings-checkbox" id="notifVoiceEnabled" type="checkbox" ${config.voiceEnabled ? 'checked' : ''} ${speechSupported ? '' : 'disabled'}></label>
+        <button class="btn secondary small" type="button" id="btnTestNotifVoice" ${speechSupported ? '' : 'disabled'}>Tes Suara</button>
       </section>
       <section class="settings-whatsapp-card">
         <div class="settings-whatsapp-heading"><div><b>Pengingat pengambilan</b><small>Pilih waktu pengingat sebelum tanggal pengambilan nota.</small></div></div>
@@ -343,6 +367,22 @@ async function renderNotifications(root) {
     </div>`;
 
   root.querySelector('#btnAskNotifPermission').onclick = async () => {
+    if (nativeApp) {
+      try {
+        const result = await requestLocalNotificationPermission();
+        root.querySelector('#notifPermissionLabel').textContent = result.display === 'granted' ? 'Diizinkan' : result.display === 'denied' ? 'Ditolak Android' : 'Belum diberikan';
+        if (result.display !== 'granted') { toast('Izin notifikasi NotaKu belum diberikan di Android.'); return; }
+        const savedReminderTime = root.querySelector('#notifReminderTime')?.value || config.reminderTime || '05:00';
+        await saveSettings({ notifications: { ...config, systemEnabled: true, reminderTime: savedReminderTime } });
+        root.querySelector('#notifSystemEnabled').checked = true;
+        const schedule = await scheduleNativeReminderNotifications({ force: true });
+        toast(schedule.warning || `Izin diberikan. Pengingat dijadwalkan pukul ${savedReminderTime}.`);
+      } catch (error) {
+        console.error('[notifications] native permission request failed', error);
+        toast(error.message || 'Gagal meminta izin notifikasi Android.');
+      }
+      return;
+    }
     if (typeof Notification === 'undefined') { toast('Browser tidak mendukung notifikasi.'); return; }
     const result = await Notification.requestPermission();
     root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
@@ -357,6 +397,16 @@ async function renderNotifications(root) {
   };
 
   root.querySelector('#btnTestNotif').onclick = async () => {
+    if (nativeApp) {
+      try {
+        await scheduleTestLocalNotification();
+        toast('Tes popup dijadwalkan. Periksa notifikasi perangkat.');
+      } catch (error) {
+        console.error('[notifications] native test failed', error);
+        toast(error.message || 'Gagal mengirim notifikasi tes.');
+      }
+      return;
+    }
     if (typeof Notification === 'undefined') { toast('Browser tidak mendukung notifikasi.'); return; }
     if (Notification.permission !== 'granted') {
       const result = await Notification.requestPermission();
@@ -375,26 +425,66 @@ async function renderNotifications(root) {
     }
   };
 
+  root.querySelector('#btnExactAlarmPermission')?.addEventListener('click', async () => {
+    try {
+      await openExactAlarmSettings();
+      toast('Aktifkan “Izinkan alarm tepat waktu” di pengaturan Android, lalu kembali ke NotaKu.');
+    } catch (error) {
+      console.error('[notifications] exact alarm setting failed', error);
+      toast(error.message || 'Gagal membuka pengaturan alarm Android.');
+    }
+  });
+
+  root.querySelector('#btnTestNotifVoice').onclick = () => {
+    if (!speakNotification({
+      title: 'Pengingat pengambilan',
+      message: 'Mbak Fatimah dijadwalkan diambil tanggal 19.',
+    })) {
+      toast('Browser ini tidak mendukung pembacaan suara.');
+      return;
+    }
+    toast('Memutar tes suara.');
+  };
+
   root.querySelector('#saveNotifications').onclick = async () => {
     const pickupDays = [...root.querySelectorAll('input[name="pickupDay"]:checked')].map((el) => Number(el.value));
     const systemEnabled = root.querySelector('#notifSystemEnabled').checked;
-    if (systemEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      const result = await Notification.requestPermission();
-      root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
-      if (result !== 'granted') toast('Popup sistem belum diizinkan oleh browser.');
+    const savedReminderTime = root.querySelector('#notifReminderTime')?.value || config.reminderTime || '05:00';
+    let settingsSaved = false;
+    try {
+      if (nativeApp && systemEnabled) {
+        const result = await requestLocalNotificationPermission();
+        root.querySelector('#notifPermissionLabel').textContent = result.display === 'granted' ? 'Diizinkan' : result.display === 'denied' ? 'Ditolak Android' : 'Belum diberikan';
+        if (result.display !== 'granted') { toast('Izin notifikasi Android diperlukan.'); return; }
+      } else if (systemEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        const result = await Notification.requestPermission();
+        root.querySelector('#notifPermissionLabel').textContent = result === 'granted' ? 'Diizinkan' : result === 'denied' ? 'Ditolak browser' : 'Belum diminta';
+        if (result !== 'granted') toast('Popup sistem belum diizinkan oleh browser.');
+      }
+      await saveSettings({
+        notifications: {
+          ...config,
+          enabled: root.querySelector('#notifEnabled').checked,
+          systemEnabled,
+          voiceEnabled: root.querySelector('#notifVoiceEnabled').checked,
+          reminderTime: savedReminderTime,
+          pickupDays: pickupDays.length ? pickupDays : [7, 3],
+          notifyPickupDue: root.querySelector('#notifPickupDue').checked,
+          notifyPaymentDue: root.querySelector('#notifPaymentDue').checked,
+          notifyAutoPaid: root.querySelector('#notifAutoPaid').checked,
+        },
+      });
+      settingsSaved = true;
+      if (nativeApp) {
+        const schedule = await scheduleNativeReminderNotifications({ force: true });
+        toast(schedule.warning || `Pengaturan disimpan. Pengingat dijadwalkan pukul ${savedReminderTime}.`);
+      } else {
+        toast('Pengaturan notifikasi disimpan');
+      }
+    } catch (error) {
+      console.error('[notifications] settings save failed', error);
+      toast(settingsSaved ? 'Pengaturan disimpan, tetapi jadwal notifikasi gagal diperbarui.' : error.message || 'Gagal menyimpan pengaturan notifikasi.');
     }
-    await saveSettings({
-      notifications: {
-        ...config,
-        enabled: root.querySelector('#notifEnabled').checked,
-        systemEnabled,
-        pickupDays: pickupDays.length ? pickupDays : [7, 3],
-        notifyPickupDue: root.querySelector('#notifPickupDue').checked,
-        notifyPaymentDue: root.querySelector('#notifPaymentDue').checked,
-        notifyAutoPaid: root.querySelector('#notifAutoPaid').checked,
-      },
-    });
-    toast('Pengaturan notifikasi disimpan');
   };
   root.querySelector('#resetNotifHistory').onclick = async () => {
     await clearNotificationHistory();

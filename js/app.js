@@ -6,6 +6,7 @@ import { initBottomNavIndicator } from './navIndicator.js';
 import { initMotion } from './motion.js';
 import * as db from './db.js';
 import { escapeHtml } from './format.js';
+import { speakNotification } from './services/notificationSpeech.js';
 //
 // Kenapa hash router + dynamic import per halaman?
 // - Hash router (#/rute) tidak perlu konfigurasi server apa pun — cocok untuk
@@ -35,11 +36,43 @@ const nativeUpdateMessage = document.getElementById('nativeUpdateMessage');
 const nativeUpdateNotes = document.getElementById('nativeUpdateNotes');
 const nativeUpdateButton = document.getElementById('nativeUpdateButton');
 const nativeUpdateDismiss = document.getElementById('nativeUpdateDismiss');
+let localReminderSyncTimer = null;
+let localReminderSyncInFlight = null;
+let localReminderSyncAgain = false;
 initTheme();
 initBottomNavIndicator(bottomnav); // lekukan + bubble menu bawah (mobile)
 initMotion(); // animasi angka: ringkasan menghitung naik
 globalSearchButton?.addEventListener('click', openGlobalSearch);
 notificationButton?.addEventListener('click', openNotificationPanel);
+
+window.addEventListener('notaku-local-reminders-changed', () => {
+  if (!isNativeApp()) return;
+  clearTimeout(localReminderSyncTimer);
+  localReminderSyncTimer = setTimeout(() => { void syncLocalReminderSchedule(); }, 250);
+});
+
+async function syncLocalReminderSchedule() {
+  if (!isNativeApp()) return;
+  if (localReminderSyncInFlight) {
+    localReminderSyncAgain = true;
+    return localReminderSyncInFlight;
+  }
+  localReminderSyncInFlight = (async () => {
+    do {
+      localReminderSyncAgain = false;
+      try {
+        const { syncNativeReminderNotifications } = await import('./services/nativeLocalNotificationService.js');
+        const result = await syncNativeReminderNotifications();
+        if (result.warning) console.warn('[notifications] local reminder schedule warning', result.warning);
+      } catch (error) {
+        console.error('[notifications] local reminder schedule failed', error);
+        const { toast } = await import('./ui/toast.js');
+        toast('Gagal memperbarui jadwal notifikasi. Periksa Pengaturan Notifikasi.');
+      }
+    } while (localReminderSyncAgain);
+  })().finally(() => { localReminderSyncInFlight = null; });
+  return localReminderSyncInFlight;
+}
 
 
 async function showSystemNotifications(items) {
@@ -80,9 +113,16 @@ async function refreshNotificationBadge() {
     notificationButton?.setAttribute('aria-label', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
     notificationButton?.setAttribute('title', count ? `Notifikasi (${count} baru)` : 'Notifikasi');
 
-    if (config.enabled && config.systemEnabled && pendingSystem.length) {
-      const shown = await showSystemNotifications(pendingSystem);
-      if (shown.length) await markSystemNotificationsShown(shown);
+    if (config.enabled && pendingSystem.length) {
+      const shown = config.systemEnabled ? await showSystemNotifications(pendingSystem) : [];
+      const spoken = [];
+      if (config.voiceEnabled && document.visibilityState === 'visible') {
+        for (const item of pendingSystem.slice(0, 3)) {
+          if (speakNotification(item)) spoken.push(item.id);
+        }
+      }
+      const handled = [...new Set([...shown, ...spoken])];
+      if (handled.length) await markSystemNotificationsShown(handled);
       // Sisa notifikasi (di atas batas 3 per cek) akan dicoba lagi pada cek berikutnya.
     }
   } catch (e) {
@@ -534,6 +574,14 @@ import('./installPrompt.js').then(({ initInstallPrompt }) => initInstallPrompt()
 // ---------------- Boot ----------------
 (async function boot() {
   const splashStarted = performance.now();
+  if (isNativeApp()) {
+    try {
+      const { addLocalNotificationActionListener } = await import('./services/nativeLocalNotificationService.js');
+      await addLocalNotificationActionListener((saleId) => navigate(`sale/${encodeURIComponent(saleId)}`));
+    } catch (error) {
+      console.error('[notifications] local notification action listener failed', error);
+    }
+  }
   if (!window.location.hash) window.location.hash = '#/dashboard';
   try {
     await handleRouteChange();
@@ -634,6 +682,7 @@ async function runBackgroundChecks() {
   void cleanupExpiredData();
   await refreshAutomaticStatuses();
 
+  await syncLocalReminderSchedule();
   await checkAutomaticBackup();
   await refreshNotificationBadge();
 }

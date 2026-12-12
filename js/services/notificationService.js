@@ -27,6 +27,8 @@ export function getNotificationConfig(settings) {
     notifyPickupDue: true,
     notifyPaymentDue: true,
     systemEnabled: false,
+    voiceEnabled: false,
+    reminderTime: '05:00',
     lastNotified: {},
     lastSystemNotified: {},
     ...(settings?.notifications || {}),

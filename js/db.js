@@ -34,7 +34,12 @@ function invalidateStores(storeNames, notify = false) {
     _readLoads.delete(store);
     _storeVersions.set(store, (_storeVersions.get(store) || 0) + 1);
   }
-  if (notify) _cacheChannel?.postMessage(storeNames);
+  if (notify) {
+    _cacheChannel?.postMessage(storeNames);
+    if (typeof window !== 'undefined' && storeNames.some((store) => ['sales', 'payments', 'settings'].includes(store))) {
+      window.dispatchEvent(new Event('notaku-local-reminders-changed'));
+    }
+  }
 }
 
 // No database read: used to expire derived caches after local or cross-tab writes.

@@ -1,4 +1,4 @@
 {
-  "version": "1.36.19",
-  "notes": "Menambahkan izin popup notifikasi perangkat, tes notifikasi, dan penanganan klik notifikasi service worker."
+  "version": "1.36.21",
+  "notes": "Menambahkan pengingat lokal Android yang terjadwal saat aplikasi ditutup."
 }
