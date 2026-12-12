@@ -1,4 +1,4 @@
 {
-  "version": "1.36.21",
-  "notes": "Menambahkan pengingat lokal Android yang terjadwal saat aplikasi ditutup."
+  "version": "1.36.22",
+  "notes": "Memperbaiki halaman pengaturan notifikasi dan menambahkan tautan unduh APK Android dari browser."
 }

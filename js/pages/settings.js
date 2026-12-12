@@ -16,7 +16,7 @@ import {
   getLocalNotificationPermission,
   openExactAlarmSettings,
   requestLocalNotificationPermission,
-  scheduleNativeReminderNotifications,
+  syncNativeReminderNotifications,
   scheduleTestLocalNotification,
 } from '../services/nativeLocalNotificationService.js';
 import { APP_VERSION } from '../version.js';
@@ -135,9 +135,11 @@ async function renderHelp(root) {
   const backup = settings.autoBackup || {};
   const renderBackupDate = (value) => value ? new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Belum pernah';
   const renderInstall = (status) => {
-    const action = status.state === 'ready'
-      ? '<button type="button" class="btn small" id="btnHelpInstall">Pasang sekarang</button>'
-      : status.state === 'installed' ? '' : '<button type="button" class="btn small secondary" id="btnHelpInstall">Cara memasang</button>';
+    const action = status.state === 'apk'
+      ? `<a class="btn small" href="${escapeHtml(status.downloadUrl)}">Unduh APK</a>`
+      : status.state === 'ready'
+        ? '<button type="button" class="btn small" id="btnHelpInstall">Pasang sekarang</button>'
+        : status.state === 'installed' ? '' : '<button type="button" class="btn small secondary" id="btnHelpInstall">Cara memasang</button>';
     return `<article class="settings-help-status" data-state="${escapeHtml(status.state)}"><span class="settings-help-status-icon">${status.state === 'installed' ? '✓' : '⌂'}</span><div><b>${escapeHtml(status.label)}</b><small>${escapeHtml(status.detail)}</small></div>${action}</article>`;
   };
   const backupState = backup.lastBackupError ? 'error' : backup.lastBackupAt ? 'success' : 'empty';
@@ -375,7 +377,7 @@ async function renderNotifications(root) {
         const savedReminderTime = root.querySelector('#notifReminderTime')?.value || config.reminderTime || '05:00';
         await saveSettings({ notifications: { ...config, systemEnabled: true, reminderTime: savedReminderTime } });
         root.querySelector('#notifSystemEnabled').checked = true;
-        const schedule = await scheduleNativeReminderNotifications({ force: true });
+        const schedule = await syncNativeReminderNotifications({ force: true });
         toast(schedule.warning || `Izin diberikan. Pengingat dijadwalkan pukul ${savedReminderTime}.`);
       } catch (error) {
         console.error('[notifications] native permission request failed', error);
@@ -476,7 +478,7 @@ async function renderNotifications(root) {
       });
       settingsSaved = true;
       if (nativeApp) {
-        const schedule = await scheduleNativeReminderNotifications({ force: true });
+        const schedule = await syncNativeReminderNotifications({ force: true });
         toast(schedule.warning || `Pengaturan disimpan. Pengingat dijadwalkan pukul ${savedReminderTime}.`);
       } else {
         toast('Pengaturan notifikasi disimpan');
