@@ -51,6 +51,13 @@ window.addEventListener('notaku-local-reminders-changed', () => {
   localReminderSyncTimer = setTimeout(() => { void syncLocalReminderSchedule(); }, 250);
 });
 
+window.addEventListener('notaku-native-google-login-result', ({ detail }) => {
+  navigate('settings/autobackup');
+  void import('./ui/toast.js').then(({ toast }) => {
+    toast(detail?.message || 'Hasil login Google telah diproses.');
+  });
+});
+
 async function syncLocalReminderSchedule() {
   if (!isNativeApp()) return;
   if (localReminderSyncInFlight) {
@@ -575,6 +582,12 @@ import('./installPrompt.js').then(({ initInstallPrompt }) => initInstallPrompt()
 (async function boot() {
   const splashStarted = performance.now();
   if (isNativeApp()) {
+    try {
+      const { initializeNativeOAuthCallback } = await import('./services/driveBackupService.js');
+      await initializeNativeOAuthCallback();
+    } catch (error) {
+      console.error('[google] native OAuth callback initialization failed', error);
+    }
     try {
       const { addLocalNotificationActionListener } = await import('./services/nativeLocalNotificationService.js');
       await addLocalNotificationActionListener((saleId) => navigate(`sale/${encodeURIComponent(saleId)}`));

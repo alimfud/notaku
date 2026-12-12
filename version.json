@@ -1,4 +1,4 @@
 {
-  "version": "1.36.23",
-  "notes": "Memperbaiki pengembalian login Google ke APK dan halaman pengaturan notifikasi."
+  "version": "1.36.24",
+  "notes": "Memperkuat callback login Google APK saat aplikasi kembali atau dibuka ulang."
 }

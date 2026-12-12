@@ -52,10 +52,12 @@ let _fallbackDeviceSyncId = '';
 let _nativeAppListenerPromise = null;
 let _nativeBrowserListenerPromise = null;
 let _nativeOAuthPending = null;
+let _lastNativeOAuthUrl = '';
 
 const NATIVE_SESSION_KEY = 'notaku-native-google-session';
+const NATIVE_OAUTH_PENDING_KEY = 'notaku-native-google-oauth-pending';
 const NATIVE_OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
-const NATIVE_BROWSER_CLOSE_GRACE_MS = 2000;
+const NATIVE_BROWSER_CLOSE_GRACE_MS = 30000;
 
 const DEVICE_SYNC_ID_KEY = 'notaku-device-sync-id';
 
@@ -167,15 +169,63 @@ async function createNativeChallenge(verifier) {
   return base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 }
 
+function persistNativeOAuthPending(pending) {
+  try {
+    localStorage.setItem(NATIVE_OAUTH_PENDING_KEY, JSON.stringify({
+      kind: pending.kind,
+      verifier: pending.verifier,
+      expectedEmail: pending.expectedEmail,
+      expiresAt: pending.expiresAt,
+    }));
+  } catch {
+    throw new Error('Proses login Google tidak dapat disimpan di perangkat. Periksa ruang penyimpanan lalu coba lagi.');
+  }
+}
+
+function clearPersistedNativeOAuthPending(verifier = '') {
+  try {
+    const stored = JSON.parse(localStorage.getItem(NATIVE_OAUTH_PENDING_KEY) || 'null');
+    if (stored && (!verifier || stored.verifier === verifier)) {
+      localStorage.removeItem(NATIVE_OAUTH_PENDING_KEY);
+    }
+  } catch (error) {
+    console.error('[google] failed to clear pending native login', error);
+  }
+}
+
+function readPersistedNativeOAuthPending() {
+  try {
+    const pending = JSON.parse(localStorage.getItem(NATIVE_OAUTH_PENDING_KEY) || 'null');
+    if (!pending) return null;
+    if (pending.kind !== 'login' || typeof pending.verifier !== 'string'
+      || !pending.verifier || !Number.isFinite(pending.expiresAt) || pending.expiresAt <= Date.now()) {
+      clearPersistedNativeOAuthPending();
+      return null;
+    }
+    return pending;
+  } catch (error) {
+    console.error('[google] failed to restore pending native login', error);
+    clearPersistedNativeOAuthPending();
+    return null;
+  }
+}
+
+function dispatchRestoredNativeLoginResult(success, message) {
+  window.dispatchEvent(new CustomEvent('notaku-native-google-login-result', {
+    detail: { success, message },
+  }));
+}
+
 function clearNativeLogin(error = null) {
   const pending = _nativeOAuthPending;
   if (!pending) return;
   _nativeOAuthPending = null;
   clearTimeout(pending.timer);
   clearTimeout(pending.browserFinishedTimer);
-  pending.reject(error || new Error(pending.kind === 'picker'
+  clearPersistedNativeOAuthPending(pending.verifier);
+  pending.reject?.(error || new Error(pending.kind === 'picker'
     ? 'Pemilihan file Google Drive ditutup. Tekan Gabung untuk mencoba lagi.'
-    : 'Jendela login Google ditutup. Silakan tekan Hubungkan untuk mencoba lagi.'));
+    : 'Google belum kembali ke NotaKu. Tekan Hubungkan untuk mencoba lagi.'));
 }
 
 function nativeOAuthMessage(result) {
@@ -192,11 +242,19 @@ function nativeOAuthMessage(result) {
 }
 
 async function handleNativeOAuthUrl(url) {
-  const pending = _nativeOAuthPending;
-  if (!pending) return;
+  const callbackUrl = String(url || '');
+  if (callbackUrl && callbackUrl === _lastNativeOAuthUrl) return;
+  _lastNativeOAuthUrl = callbackUrl;
+  const pending = _nativeOAuthPending || readPersistedNativeOAuthPending();
+  if (!pending) {
+    dispatchRestoredNativeLoginResult(false, 'NotaKu menerima tautan Google, tetapi proses login tidak ditemukan. Tekan Hubungkan lagi.');
+    return;
+  }
+  const restored = !_nativeOAuthPending;
   _nativeOAuthPending = null;
   clearTimeout(pending.timer);
   clearTimeout(pending.browserFinishedTimer);
+  clearPersistedNativeOAuthPending(pending.verifier);
   try {
     const browser = nativePlugin('Browser');
     try { await browser?.close?.(); } catch { /* browser may already be closed */ }
@@ -218,14 +276,20 @@ async function handleNativeOAuthUrl(url) {
       || (pending.kind === 'picker' && !resultData.pickedFileId)) {
       throw new Error('Respons login Google tidak valid.');
     }
+    if (pending.expectedEmail && resultData.email.toLowerCase() !== pending.expectedEmail.toLowerCase()) {
+      throw new Error(`Pilih akun Google yang sudah terhubung: ${pending.expectedEmail}`);
+    }
     localStorage.setItem(NATIVE_SESSION_KEY, resultData.nativeSession);
     _accessToken = resultData.accessToken;
     _tokenExpiryMs = Number(resultData.expiresAt) || Date.now() + 3600000;
     const current = await getSettings();
     await saveSettings({ autoBackup: { ...current.autoBackup, driveConnected: true, driveAccountEmail: resultData.email } });
-    pending.resolve(pending.kind === 'picker' ? resultData.pickedFileId : resultData.email);
+    const connectedAs = pending.kind === 'picker' ? resultData.pickedFileId : resultData.email;
+    pending.resolve?.(connectedAs);
+    if (restored) dispatchRestoredNativeLoginResult(true, `Tersambung sebagai ${resultData.email}`);
   } catch (error) {
-    pending.reject(error);
+    if (pending.reject) pending.reject(error);
+    else if (restored) dispatchRestoredNativeLoginResult(false, error.message || 'Login Google belum berhasil.');
   }
 }
 
@@ -244,6 +308,17 @@ async function ensureNativeAppListener() {
   return _nativeAppListenerPromise;
 }
 
+export async function initializeNativeOAuthCallback() {
+  if (!isNativeApp()) return false;
+  await ensureNativeAppListener();
+  const app = nativePlugin('App');
+  const launch = await app?.getLaunchUrl?.();
+  const url = String(launch?.url || '');
+  if (!url.startsWith('id.notaku.app://oauth2callback')) return false;
+  await handleNativeOAuthUrl(url);
+  return true;
+}
+
 async function ensureNativeBrowserListener() {
   if (_nativeBrowserListenerPromise) return _nativeBrowserListenerPromise;
   _nativeBrowserListenerPromise = (async () => {
@@ -254,7 +329,9 @@ async function ensureNativeBrowserListener() {
       if (!pending) return;
       clearTimeout(pending.browserFinishedTimer);
       pending.browserFinishedTimer = setTimeout(() => {
-        if (_nativeOAuthPending === pending) clearNativeLogin();
+        if (_nativeOAuthPending === pending) {
+          clearNativeLogin(new Error('Google kembali dari browser, tetapi callback belum diterima NotaKu. Tekan Hubungkan lagi.'));
+        }
       }, NATIVE_BROWSER_CLOSE_GRACE_MS);
     });
   })().catch((error) => {
@@ -279,16 +356,24 @@ async function connectNativeAccount({ renew = false } = {}) {
   target.searchParams.set('native', '1');
   target.searchParams.set('native_challenge', challenge);
   if (expectedEmail) target.searchParams.set('email', expectedEmail);
+  const expiresAt = Date.now() + NATIVE_OAUTH_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      if (_nativeOAuthPending?.reject === reject) {
+    const pending = { kind: 'login', resolve, reject, verifier, expectedEmail, expiresAt };
+    try {
+      persistNativeOAuthPending(pending);
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    pending.timer = setTimeout(() => {
+      if (_nativeOAuthPending === pending) {
         clearNativeLogin(new Error('Login Google terlalu lama. Kembali ke APK lalu coba lagi.'));
         void browser.close().catch(() => {});
       }
     }, NATIVE_OAUTH_TIMEOUT_MS);
-    _nativeOAuthPending = { kind: 'login', resolve, reject, timer, verifier };
+    _nativeOAuthPending = pending;
     browser.open({ url: target.href }).catch((error) => {
-      if (_nativeOAuthPending?.reject === reject) clearNativeLogin(error);
+      if (_nativeOAuthPending === pending) clearNativeLogin(error);
     });
   });
 }

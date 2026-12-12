@@ -68,8 +68,11 @@ https://nota.jajan.my.id/api/google?action=callback
 Tidak perlu membuat Android OAuth Client atau menambahkan `gsi/transform` ke
 Google Cloud. Alur localhost PC tetap memakai Web OAuth Client dan origin
 `http://localhost`; alur APK memakai browser sistem dan callback backend.
-Jika browser login ditutup dengan tombol X, APK mengakhiri percobaan tersebut;
-tombol Hubungkan bisa langsung ditekan lagi.
+Jika Android menampilkan konfirmasi **Lanjutkan ke NotaKu**, pilih Lanjutkan
+agar callback login diteruskan ke APK. Status callback disimpan sementara
+supaya proses login dapat dipulihkan jika aplikasi dimuat ulang. Jika browser
+ditutup tanpa kembali ke APK, percobaan dibatalkan setelah 30 detik; tombol
+Hubungkan bisa ditekan lagi.
 
 ## Sinkronisasi beda email
 
