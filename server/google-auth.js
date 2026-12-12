@@ -99,6 +99,7 @@ async function redis(cfg, command) {
 
 function sessionKey(id, origin) { return `notaku:google:${digest(origin + ':' + id)}`; }
 function nativeHandoffKey(value) { return `notaku:native-handoff:${digest(value)}`; }
+function nativePollKey(value) { return `notaku:native-poll:${digest(value)}`; }
 function nativePickerKey(value) { return `notaku:native-picker:${digest(value)}`; }
 function validId(value) { return /^[A-Za-z0-9_-]{43}$/.test(value); }
 function validHandoff(value) { return /^[A-Za-z0-9_-]{43}$/.test(value); }
@@ -165,6 +166,13 @@ export async function handleGoogleAuth(req, res, env = process.env) {
   if (action === 'status' && method === 'GET') return json(res, 200, { configured: true });
   const callbackUri = `${origin}/api/google?action=callback`;
   try {
+    if (action === 'native-poll' && method === 'POST') {
+      if (!isNativeRequest) return json(res, 403, { error: 'native_origin_not_allowed' });
+      const challenge = new URLSearchParams(String(req.body || '')).get('challenge') || '';
+      if (!validHandoff(challenge)) return json(res, 400, { error: 'invalid_native_challenge' });
+      const handoff = await redis(cfg, ['GET', nativePollKey(challenge)]);
+      return handoff ? json(res, 200, { handoff }) : json(res, 202, { pending: true });
+    }
     if (action === 'native-exchange' && method === 'POST') {
       if (!isNativeRequest) return json(res, 403, { error: 'native_origin_not_allowed' });
       const values = new URLSearchParams(String(req.body || ''));
@@ -178,6 +186,7 @@ export async function handleGoogleAuth(req, res, env = process.env) {
       try { handoffData = unseal(sealed, cfg.key, 'native-handoff:' + origin); } catch { return json(res, 401, { error: 'invalid_handoff' }); }
       if (digest(verifier) !== handoffData.challenge) return json(res, 401, { error: 'invalid_handoff' });
       if (await redis(cfg, ['GETDEL', key]) !== sealed) return json(res, 401, { error: 'handoff_expired' });
+      await redis(cfg, ['DEL', nativePollKey(handoffData.challenge)]);
       const session = await readSessionById(handoffData.sessionId, cfg, origin);
       if (!session) return json(res, 401, { error: 'authorization_required' });
       return json(res, 200, { nativeSession: session.id, email: session.data.email,
@@ -294,6 +303,7 @@ export async function handleGoogleAuth(req, res, env = process.env) {
         const handoff = randomBytes(32).toString('base64url');
         await redis(cfg, ['SET', nativeHandoffKey(handoff), seal({ sessionId: session.id, origin,
           challenge: flow.nativeChallenge, pickedFileId: pickedFileIds[0] }, cfg.key, 'native-handoff:' + origin), 'EX', NATIVE_HANDOFF_SECONDS, 'NX']);
+        await redis(cfg, ['SET', nativePollKey(flow.nativeChallenge), handoff, 'EX', NATIVE_HANDOFF_SECONDS, 'NX']);
         return redirect(res, returnUri('picked', handoff));
       }
       const identityResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
@@ -315,6 +325,7 @@ export async function handleGoogleAuth(req, res, env = process.env) {
       if (flow.native) {
         const handoff = randomBytes(32).toString('base64url');
         await redis(cfg, ['SET', nativeHandoffKey(handoff), seal({ sessionId: id, origin, challenge: flow.nativeChallenge }, cfg.key, 'native-handoff:' + origin), 'EX', NATIVE_HANDOFF_SECONDS, 'NX']);
+        await redis(cfg, ['SET', nativePollKey(flow.nativeChallenge), handoff, 'EX', NATIVE_HANDOFF_SECONDS, 'NX']);
         return redirect(res, returnUri('connected', handoff));
       }
       return redirect(res, returnUri('connected'));

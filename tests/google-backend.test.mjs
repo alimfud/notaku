@@ -97,6 +97,37 @@ test('login refuses another Google account when renewing an existing account', a
   assert.equal([...f.records.keys()].filter((key) => key.startsWith('notaku:google:')).length, 0);
 });
 
+test('native login can recover its handoff by polling if Android drops the callback URL', async (t) => {
+  const f = fixture(t);
+  const verifier = 'n'.repeat(43);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const start = await f.request('start', { extra: `&native=1&native_challenge=${challenge}` });
+  const state = new URL(start.headers.Location).searchParams.get('state');
+  const flow = start.headers['Set-Cookie'][0].split(';')[0];
+  const callback = await f.request('callback', { cookie: flow, extra: `&code=test-code&state=${state}` });
+  const handoff = new URL(callback.headers.Location).searchParams.get('handoff');
+  assert.ok(handoff);
+
+  const pending = await f.request('native-poll', {
+    method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ challenge }).toString(),
+  });
+  assert.equal(pending.status, 200);
+  assert.equal(pending.json().handoff, handoff);
+  assert.equal((await f.request('native-poll', { method: 'POST', body: new URLSearchParams({ challenge }).toString() })).status, 403);
+  assert.equal((await f.request('native-poll', {
+    method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ challenge: 'invalid' }).toString(),
+  })).status, 400);
+
+  const exchange = await f.request('native-exchange', {
+    method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ handoff, verifier }).toString(),
+  });
+  assert.equal(exchange.status, 200);
+  const consumed = await f.request('native-poll', {
+    method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ challenge }).toString(),
+  });
+  assert.equal(consumed.status, 202);
+});
+
 test('native Picker returns the selected Drive file to the existing APK session', async (t) => {
   const f = fixture(t);
   const { sessionCookie } = await f.login();
@@ -120,6 +151,10 @@ test('native Picker returns the selected Drive file to the existing APK session'
   });
   assert.match(callback.headers.Location, /^id\.notaku\.app:\/\/oauth2callback\?google=picked&handoff=/);
   const handoff = new URL(callback.headers.Location).searchParams.get('handoff');
+  const pending = await f.request('native-poll', {
+    method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ challenge }).toString(),
+  });
+  assert.equal(pending.json().handoff, handoff);
   const exchange = await f.request('native-exchange', {
     method: 'POST', origin: 'http://localhost', body: new URLSearchParams({ handoff, verifier }).toString(),
   });

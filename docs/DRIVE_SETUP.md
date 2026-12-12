@@ -69,10 +69,10 @@ Tidak perlu membuat Android OAuth Client atau menambahkan `gsi/transform` ke
 Google Cloud. Alur localhost PC tetap memakai Web OAuth Client dan origin
 `http://localhost`; alur APK memakai browser sistem dan callback backend.
 Jika Android menampilkan konfirmasi **Lanjutkan ke NotaKu**, pilih Lanjutkan
-agar callback login diteruskan ke APK. Status callback disimpan sementara
-supaya proses login dapat dipulihkan jika aplikasi dimuat ulang. Jika browser
-ditutup tanpa kembali ke APK, percobaan dibatalkan setelah 30 detik; tombol
-Hubungkan bisa ditekan lagi.
+agar callback login diteruskan ke APK. Jika Android tidak meneruskan tautan
+callback, APK versi terbaru juga mencoba mengambil hasil login langsung dari
+backend selama browser kembali ke aplikasi. Jika tidak ada hasil setelah 30
+detik, periksa koneksi internet lalu coba Hubungkan lagi.
 
 ## Sinkronisasi beda email
 

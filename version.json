@@ -1,4 +1,4 @@
 {
-  "version": "1.36.24",
-  "notes": "Memperkuat callback login Google APK saat aplikasi kembali atau dibuka ulang."
+  "version": "1.36.25",
+  "notes": "Memulihkan login Google APK otomatis jika Android tidak meneruskan callback."
 }

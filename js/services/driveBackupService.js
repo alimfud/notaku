@@ -58,6 +58,7 @@ const NATIVE_SESSION_KEY = 'notaku-native-google-session';
 const NATIVE_OAUTH_PENDING_KEY = 'notaku-native-google-oauth-pending';
 const NATIVE_OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
 const NATIVE_BROWSER_CLOSE_GRACE_MS = 30000;
+const NATIVE_OAUTH_POLL_INTERVAL_MS = 1500;
 
 const DEVICE_SYNC_ID_KEY = 'notaku-device-sync-id';
 
@@ -174,6 +175,7 @@ function persistNativeOAuthPending(pending) {
     localStorage.setItem(NATIVE_OAUTH_PENDING_KEY, JSON.stringify({
       kind: pending.kind,
       verifier: pending.verifier,
+      challenge: pending.challenge,
       expectedEmail: pending.expectedEmail,
       expiresAt: pending.expiresAt,
     }));
@@ -293,6 +295,59 @@ async function handleNativeOAuthUrl(url) {
   }
 }
 
+async function recoverNativeOAuthCallback(pending) {
+  const app = nativePlugin('App');
+  try {
+    const launch = await app?.getLaunchUrl?.();
+    const launchUrl = String(launch?.url || '');
+    if (launchUrl.startsWith('id.notaku.app://oauth2callback') && launchUrl !== _lastNativeOAuthUrl) {
+      await handleNativeOAuthUrl(launchUrl);
+      return;
+    }
+  } catch (error) {
+    console.error('[google] failed to read native OAuth launch URL', error);
+  }
+
+  const deadline = Date.now() + NATIVE_BROWSER_CLOSE_GRACE_MS;
+  let unsupportedServer = false;
+  let lastError = null;
+  while (_nativeOAuthPending === pending && Date.now() < deadline) {
+    try {
+      const response = await fetch(`${GOOGLE_BACKEND_ORIGIN}/api/google?action=native-poll`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ challenge: pending.challenge }),
+        cache: 'no-store',
+      });
+      if (response.status === 200) {
+        const { handoff } = await response.json();
+        if (typeof handoff !== 'string' || !handoff) throw new Error('Respons pemulihan login Google tidak valid.');
+        const result = pending.kind === 'picker' ? 'picked' : 'connected';
+        await handleNativeOAuthUrl(`id.notaku.app://oauth2callback?google=${result}&handoff=${encodeURIComponent(handoff)}`);
+        return;
+      }
+      if (response.status === 202) {
+        await new Promise((resolve) => setTimeout(resolve, NATIVE_OAUTH_POLL_INTERVAL_MS));
+        continue;
+      }
+      if (response.status === 404) {
+        unsupportedServer = true;
+        break;
+      }
+      throw new Error(`Pemulihan login Google gagal (HTTP ${response.status}).`);
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, NATIVE_OAUTH_POLL_INTERVAL_MS));
+  }
+  if (_nativeOAuthPending === pending) {
+    if (lastError) console.error('[google] native OAuth callback recovery failed', lastError);
+    clearNativeLogin(new Error(unsupportedServer
+      ? 'Layanan Google belum mendukung pemulihan login otomatis. Coba lagi setelah NotaKu diperbarui.'
+      : 'Google kembali dari browser, tetapi hasil login belum diterima NotaKu. Tekan Hubungkan lagi.'));
+  }
+}
+
 async function ensureNativeAppListener() {
   if (_nativeAppListenerPromise) return _nativeAppListenerPromise;
   _nativeAppListenerPromise = (async () => {
@@ -329,10 +384,8 @@ async function ensureNativeBrowserListener() {
       if (!pending) return;
       clearTimeout(pending.browserFinishedTimer);
       pending.browserFinishedTimer = setTimeout(() => {
-        if (_nativeOAuthPending === pending) {
-          clearNativeLogin(new Error('Google kembali dari browser, tetapi callback belum diterima NotaKu. Tekan Hubungkan lagi.'));
-        }
-      }, NATIVE_BROWSER_CLOSE_GRACE_MS);
+        if (_nativeOAuthPending === pending) void recoverNativeOAuthCallback(pending);
+      }, 500);
     });
   })().catch((error) => {
     _nativeBrowserListenerPromise = null;
@@ -358,7 +411,7 @@ async function connectNativeAccount({ renew = false } = {}) {
   if (expectedEmail) target.searchParams.set('email', expectedEmail);
   const expiresAt = Date.now() + NATIVE_OAUTH_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
-    const pending = { kind: 'login', resolve, reject, verifier, expectedEmail, expiresAt };
+    const pending = { kind: 'login', resolve, reject, verifier, challenge, expectedEmail, expiresAt };
     try {
       persistNativeOAuthPending(pending);
     } catch (error) {
@@ -406,7 +459,7 @@ async function authorizeNativeSharedSyncFile() {
         void browser.close().catch(() => {});
       }
     }, NATIVE_OAUTH_TIMEOUT_MS);
-    _nativeOAuthPending = { kind: 'picker', resolve, reject, timer, verifier };
+    _nativeOAuthPending = { kind: 'picker', resolve, reject, timer, verifier, challenge };
     browser.open({ url: start.url }).catch((error) => {
       if (_nativeOAuthPending?.reject === reject) clearNativeLogin(error);
     });
