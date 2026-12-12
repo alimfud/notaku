@@ -88,6 +88,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           apk_path="$(find dist -maxdepth 1 -type f -name 'NotaKu-v*.apk' -print -quit)"
           test -n "$apk_path"
