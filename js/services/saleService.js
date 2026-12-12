@@ -493,7 +493,7 @@ export async function getAllSaleSummaries({ search = '', dateFrom = null, dateTo
   if (sortBy === 'created') {
     sales.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   } else {
-    sales.sort((a, b) => (b.saleDate + b.saleTime).localeCompare(a.saleDate + a.saleTime) || b.createdAt.localeCompare(a.createdAt));
+    sales.sort((a, b) => (a.saleDate + a.saleTime).localeCompare(b.saleDate + b.saleTime) || b.createdAt.localeCompare(a.createdAt));
   }
 
   const allPayments = await db.getAll('payments');

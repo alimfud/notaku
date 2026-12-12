@@ -45,7 +45,6 @@ export function getReminderItems(summaries, { storeName = 'Toko Saya', reminderT
     const message = buildReminderMessage({ sale, remaining, hasPickupReminder, overduePickup, hasPaymentReminder, storeName, reminderTemplate });
     items.push({
       type: hasPaymentReminder && !hasPickupReminder ? 'payment' : 'pickup',
-      priority: overduePickup || summary.displayStatus === 'UNPAID' ? 0 : 1,
       sale,
       phone,
       pickupLabel: hasPickupReminder ? pickupLabel : '',
@@ -56,7 +55,7 @@ export function getReminderItems(summaries, { storeName = 'Toko Saya', reminderT
       message,
     });
   }
-  return items.sort((a, b) => a.priority - b.priority || (a.sale.saleDate + a.sale.saleTime).localeCompare(b.sale.saleDate + b.sale.saleTime));
+  return items.sort((a, b) => (a.sale.saleDate + (a.sale.saleTime || '')).localeCompare(b.sale.saleDate + (b.sale.saleTime || '')));
 }
 
 export function buildReminderMessage({ sale, remaining, hasPickupReminder, hasPaymentReminder, storeName = 'Toko Saya', reminderTemplate = '' }) {

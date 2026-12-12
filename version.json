@@ -1,4 +1,4 @@
 {
-  "version": "1.36.25",
-  "notes": "Memulihkan login Google APK otomatis jika Android tidak meneruskan callback."
+  "version": "1.36.26",
+  "notes": "Mengurutkan daftar nota dan pengingat beranda berdasarkan tanggal pickup terdekat."
 }
