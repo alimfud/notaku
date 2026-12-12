@@ -1,4 +1,4 @@
 {
-  "version": "1.36.22",
-  "notes": "Memperbaiki halaman pengaturan notifikasi dan menambahkan tautan unduh APK Android dari browser."
+  "version": "1.36.23",
+  "notes": "Memperbaiki pengembalian login Google ke APK dan halaman pengaturan notifikasi."
 }

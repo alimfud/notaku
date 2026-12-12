@@ -55,6 +55,7 @@ let _nativeOAuthPending = null;
 
 const NATIVE_SESSION_KEY = 'notaku-native-google-session';
 const NATIVE_OAUTH_TIMEOUT_MS = 5 * 60 * 1000;
+const NATIVE_BROWSER_CLOSE_GRACE_MS = 2000;
 
 const DEVICE_SYNC_ID_KEY = 'notaku-device-sync-id';
 
@@ -171,6 +172,7 @@ function clearNativeLogin(error = null) {
   if (!pending) return;
   _nativeOAuthPending = null;
   clearTimeout(pending.timer);
+  clearTimeout(pending.browserFinishedTimer);
   pending.reject(error || new Error(pending.kind === 'picker'
     ? 'Pemilihan file Google Drive ditutup. Tekan Gabung untuk mencoba lagi.'
     : 'Jendela login Google ditutup. Silakan tekan Hubungkan untuk mencoba lagi.'));
@@ -194,6 +196,7 @@ async function handleNativeOAuthUrl(url) {
   if (!pending) return;
   _nativeOAuthPending = null;
   clearTimeout(pending.timer);
+  clearTimeout(pending.browserFinishedTimer);
   try {
     const browser = nativePlugin('Browser');
     try { await browser?.close?.(); } catch { /* browser may already be closed */ }
@@ -247,7 +250,12 @@ async function ensureNativeBrowserListener() {
     const browser = nativePlugin('Browser');
     if (!browser?.addListener) throw new Error('Komponen browser APK belum tersedia. Instal APK versi terbaru.');
     await browser.addListener('browserFinished', () => {
-      clearNativeLogin();
+      const pending = _nativeOAuthPending;
+      if (!pending) return;
+      clearTimeout(pending.browserFinishedTimer);
+      pending.browserFinishedTimer = setTimeout(() => {
+        if (_nativeOAuthPending === pending) clearNativeLogin();
+      }, NATIVE_BROWSER_CLOSE_GRACE_MS);
     });
   })().catch((error) => {
     _nativeBrowserListenerPromise = null;
