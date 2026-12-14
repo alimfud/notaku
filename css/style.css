@@ -91,7 +91,7 @@ body{
 .notif-item[data-type="payment-reminder"] .notif-item-dot{background:#2563eb;}
 .notif-item[data-type="auto-paid"] .notif-item-dot{background:#16a34a;}
 .notif-item-title{display:block;font-size:13px;font-weight:700;margin-bottom:2px;}
-.notif-item-msg{display:block;font-size:12px;line-height:1.45;color:var(--muted,#6b7280);}
+.notif-item-msg{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.45;color:var(--muted,#6b7280);}
 .notif-empty{padding:28px 20px;text-align:center;color:var(--muted,#6b7280);font-size:13px;}
 .notif-foot{padding:10px 16px;border-top:1px solid rgba(0,0,0,.08);display:flex;justify-content:space-between;gap:10px;align-items:center;}
 .notif-foot small{color:var(--muted,#6b7280);}

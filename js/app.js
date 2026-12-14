@@ -141,26 +141,33 @@ async function openNotificationPanel() {
   if (document.querySelector('.notif-panel-backdrop')) return;
   const { getAppNotifications, markNotificationsRead } = await import('./services/notificationService.js');
   const { items, unread } = await getAppNotifications();
+  const visibleItems = items.slice(0, 5);
+  const notificationCountLabel = items.length > visibleItems.length
+    ? `Menampilkan ${visibleItems.length} dari ${items.length} pengingat aktif`
+    : items.length ? `${items.length} pengingat aktif` : 'Tidak ada pengingat aktif';
+  const notificationList = items.length
+    ? visibleItems.map((item) => `
+        <button class="notif-item" data-route="sale/${escapeHtml(encodeURIComponent(item.saleId))}" data-id="${escapeHtml(item.id)}" data-type="${escapeHtml(item.type)}">
+          <span class="notif-item-dot" aria-hidden="true"></span>
+          <span>
+            <span class="notif-item-title">${escapeHtml(item.title)}</span>
+            <span class="notif-item-msg">${escapeHtml(item.message)}</span>
+          </span>
+        </button>`).join('')
+    : '<div class="notif-empty">Belum ada notifikasi. Pengingat pickup, pembayaran, dan status lunas otomatis akan muncul di sini.</div>';
   const backdrop = document.createElement('div');
   backdrop.className = 'notif-panel-backdrop';
   backdrop.innerHTML = `
     <section class="notif-panel" role="dialog" aria-modal="true" aria-label="Notifikasi">
       <div class="notif-panel-head">
-        <div><h3>Notifikasi</h3><small style="color:var(--muted,#6b7280)">${items.length ? `${items.length} pengingat aktif` : 'Tidak ada pengingat aktif'}</small></div>
+        <div><h3>Notifikasi</h3><small style="color:var(--muted,#6b7280)">${notificationCountLabel}</small></div>
         <div class="notif-panel-actions">
           <button type="button" class="notif-link-btn" id="notifSettingsBtn">Pengaturan</button>
           <button type="button" class="notif-link-btn" id="notifCloseBtn">Tutup</button>
         </div>
       </div>
       <div class="notif-panel-list">
-        ${items.length ? items.map((item) => `
-          <button class="notif-item" data-route="sale/${escapeHtml(encodeURIComponent(item.saleId))}" data-id="${escapeHtml(item.id)}" data-type="${escapeHtml(item.type)}">
-            <span class="notif-item-dot" aria-hidden="true"></span>
-            <span>
-              <span class="notif-item-title">${escapeHtml(item.title)}</span>
-              <span class="notif-item-msg">${escapeHtml(item.message)}</span>
-            </span>
-          </button>`).join('') : '<div class="notif-empty">Belum ada notifikasi. Pengingat pickup, pembayaran, dan status lunas otomatis akan muncul di sini.</div>'}
+        ${notificationList}
       </div>
       <div class="notif-foot">
         <small>${unread.length ? `${unread.length} belum dibaca` : 'Semua sudah dibaca'}</small>

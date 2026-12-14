@@ -29,14 +29,19 @@ let _server = null;
 let _writeChar = null;
 let _mtu = 180; // ukuran potongan tulis per chunk (aman untuk sebagian besar BLE stack)
 let _native = null; // { deviceId, service, characteristic, name, writeWithoutResponse }
+let _nativePlugin = null;
 
 function isNativeApp() {
   return typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.();
 }
 
 function nativeBle() {
-  const plugin = window.Capacitor?.Plugins?.BluetoothLe;
-  return plugin || null;
+  const capacitor = window.Capacitor;
+  if (capacitor?.Plugins?.BluetoothLe) return capacitor.Plugins.BluetoothLe;
+  if (!_nativePlugin && typeof capacitor?.registerPlugin === 'function') {
+    _nativePlugin = capacitor.registerPlugin('BluetoothLe');
+  }
+  return _nativePlugin;
 }
 
 function isSupported() {
