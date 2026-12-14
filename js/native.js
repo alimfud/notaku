@@ -1,7 +1,12 @@
 import { APP_VERSION } from './version.js';
 
 export function isNativeApp() {
-  return !!window.Capacitor?.isNativePlatform?.();
+  return typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.();
+}
+
+function capacitorPlugin(name) {
+  const capacitor = window.Capacitor;
+  return capacitor?.Plugins?.[name] || capacitor?.registerPlugin?.(name);
 }
 
 function compareVersions(left, right) {
@@ -33,7 +38,7 @@ export async function getNativeUpdateInfo() {
 }
 
 export async function downloadAndInstallNativeUpdate(version) {
-  const updater = window.Capacitor?.Plugins?.AppUpdater;
+  const updater = capacitorPlugin('AppUpdater');
   if (!isNativeApp() || !updater?.downloadAndInstall) {
     throw new Error('Pembaruan APK hanya tersedia di aplikasi Android.');
   }
@@ -41,10 +46,11 @@ export async function downloadAndInstallNativeUpdate(version) {
 }
 
 export async function openExternalUrl(url) {
-  const browser = window.Capacitor?.Plugins?.Browser;
-  if (isNativeApp() && browser) {
+  if (isNativeApp()) {
+    const browser = capacitorPlugin('Browser');
+    if (!browser?.open) throw new Error('Plugin Browser tidak tersedia. Pasang ulang APK NotaKu terbaru.');
     await browser.open({ url });
-    return;
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
-  window.open(url, '_blank', 'noopener,noreferrer');
 }

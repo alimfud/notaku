@@ -2,16 +2,15 @@
 
 NotaKu adalah aplikasi kasir dan nota penjualan berbasis web/PWA. Data toko disimpan lokal melalui IndexedDB, sehingga aplikasi tetap dapat dipakai setelah dibuka sekali saat online.
 
-- **Versi saat ini:** v1.36.27
-- **Versi aplikasi:** buka dari browser atau instal sebagai PWA melalui Chrome/Edge.
+- **Versi saat ini:** v1.36.28
+- **Versi aplikasi:** gunakan browser/PWA atau unduh APK Android dari [rilis terbaru](https://github.com/alimfud/notaku/releases/latest).
 
 ## Cara pakai di HP
 
-1. Buka alamat NotaKu di Chrome atau Edge.
-2. Pilih menu browser **Tambahkan ke layar utama** / **Install aplikasi**.
-3. Buka NotaKu dari ikon layar utama seperti aplikasi biasa.
+1. Untuk browser/PWA, buka NotaKu di Chrome atau Edge lalu pilih **Tambahkan ke layar utama** / **Install aplikasi**.
+2. Untuk APK Android, unduh APK dari halaman [rilis NotaKu](https://github.com/alimfud/notaku/releases/latest), lalu instal di perangkat.
 
-Tidak ada APK, Android Studio, atau proses update APK. Pembaruan HTML, CSS, dan JavaScript yang sudah dipush akan diambil saat NotaKu dibuka ketika perangkat terhubung internet. Saat offline, browser memakai salinan terakhir yang sudah tersedia.
+Pembaruan web/PWA diambil saat NotaKu dibuka ketika perangkat terhubung internet. APK diperbarui melalui rilis baru; aplikasi dapat memeriksa pembaruan dari menu pengaturan. Saat offline, browser memakai salinan terakhir yang sudah tersedia.
 
 ## Pembaruan web dan cache
 
@@ -56,5 +55,5 @@ Browser mendukung cetak Bluetooth langsung hanya untuk printer **BLE/GATT** pada
 
 ## Riwayat
 
-Riwayat versi dan APK lama tetap tersimpan di GitHub sebagai arsip, tetapi pengembangan NotaKu sekarang kembali fokus pada web/PWA.
+Riwayat versi dan berkas APK tersedia pada [halaman Releases GitHub](https://github.com/alimfud/notaku/releases).
 

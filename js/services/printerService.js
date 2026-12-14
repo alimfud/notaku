@@ -1,6 +1,38 @@
 // One DOM capture for image, PDF, and Bluetooth output.
 import { rupiah } from '../format.js';
+import { isNativeApp } from '../native.js';
 import { renderWhatsAppTemplate } from './whatsappTemplateService.js';
+
+function capacitorPlugin(name) {
+  const capacitor = window.Capacitor;
+  return capacitor?.Plugins?.[name] || capacitor?.registerPlugin?.(name);
+}
+
+function requireNativePlugin(name) {
+  const plugin = capacitorPlugin(name);
+  if (!plugin) throw new Error(`Plugin ${name} tidak tersedia. Pasang ulang APK NotaKu terbaru.`);
+  return plugin;
+}
+
+async function shareNativeFile(file) {
+  const filesystem = requireNativePlugin('Filesystem');
+  const share = requireNativePlugin('Share');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  const path = `shares/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+  await filesystem.writeFile({
+    path,
+    data: btoa(binary),
+    directory: 'CACHE',
+    recursive: true,
+  });
+  const { uri } = await filesystem.getUri({ path, directory: 'CACHE' });
+  await share.share({ title: file.name, dialogTitle: 'Bagikan file NotaKu', files: [uri] });
+  return 'shared';
+}
 
 function itemText(data) {
   return data.lines.map((l, i) => [
@@ -141,6 +173,14 @@ export function buildShareText(data) {
 
 export async function shareAsText(data) {
   const text = buildShareText(data);
+  if (isNativeApp()) {
+    await requireNativePlugin('Share').share({
+      title: `Nota ${data.invoiceNumber}`,
+      dialogTitle: 'Bagikan nota',
+      text,
+    });
+    return 'shared';
+  }
   if (navigator.share) {
     try {
       await navigator.share({ title: `Nota ${data.invoiceNumber}`, text });
@@ -149,7 +189,19 @@ export async function shareAsText(data) {
       if (e.name === 'AbortError') return 'cancelled';
     }
   }
-  await navigator.clipboard.writeText(text);
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+  } else {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    if (!copied) throw new Error('Berbagi teks tidak tersedia di perangkat ini.');
+  }
   return 'copied';
 }
 
@@ -234,6 +286,7 @@ export async function downloadReceiptFile(file) {
 }
 
 export async function shareReceiptFile(file) {
+  if (isNativeApp()) return shareNativeFile(file);
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: file.name });

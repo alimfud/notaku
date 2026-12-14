@@ -8,6 +8,7 @@ import { openSheet, confirmDialog } from '../ui/dialog.js';
 import { toast } from '../ui/toast.js';
 import { navigate, setPageTitle, setTopbarActions, navigateBack } from '../app.js';
 import { shareAsText, buildShareText, createReceiptImage, createReceiptPdf, createImageFileFromDataUrl, downloadReceiptFile, shareReceiptFile } from '../services/printerService.js';
+import { openExternalUrl } from '../native.js';
 import { receiptLogo, logoWidth } from '../services/receiptLogo.js';
 import { dynamicQrisImage } from '../services/qrisService.js';
 
@@ -349,7 +350,8 @@ async function showShareSheet(root, saleId, sale, items, settings, paidAmount, r
   if (result === 'chatwa') {
     const waNumber = toWhatsAppNumber(sale.customerPhone);
     if (!waNumber) { toast('Nomor WA pelanggan tidak valid.'); return; }
-    window.open(`https://wa.me/${waNumber}`, '_blank');
+    try { await openExternalUrl(`https://wa.me/${waNumber}`); }
+    catch (e) { toast(e.message || 'Gagal membuka WhatsApp.'); }
     return;
   }
 
@@ -363,7 +365,7 @@ async function showShareSheet(root, saleId, sale, items, settings, paidAmount, r
       const shareData = buildReceiptDataForShare(sale, items, settings, paidAmount, remaining);
       const waNumber = toWhatsAppNumber(sale.customerPhone);
       if (waNumber) {
-        window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(buildShareText(shareData))}`, '_blank');
+        await openExternalUrl(`https://wa.me/${waNumber}?text=${encodeURIComponent(buildShareText(shareData))}`);
         return;
       }
       const status = await shareAsText(shareData);

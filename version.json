@@ -1,4 +1,4 @@
 {
-  "version": "1.36.27",
-  "notes": "Mengurutkan daftar nota dan pengingat beranda berdasarkan tanggal pickup terdekat."
+  "version": "1.36.28",
+  "notes": "Memperbaiki fitur berbagi teks, gambar, PDF, dan QRIS serta membuka WhatsApp melalui plugin native pada APK Android."
 }
