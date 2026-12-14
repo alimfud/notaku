@@ -667,7 +667,7 @@ async function renderPrinter(root) {
     <div class="settings-printer-section">
       <div class="settings-printer-info info-card">
         <div class="info-title">Catatan penting</div>
-        <div class="info-text">Cetak Bluetooth langsung hanya untuk printer BLE (Bluetooth Low Energy) dan hanya jalan di Chrome/Edge Android — tidak di iPhone. Kalau printer kamu tidak muncul saat "Cari Printer", kemungkinan itu printer Bluetooth klasik yang memang tidak bisa diakses browser — pakai "Simpan PDF" sebagai gantinya.</div>
+        <div class="info-text">Cetak Bluetooth langsung mendukung printer BLE (Bluetooth Low Energy) di APK Android NotaKu dan di Chrome/Edge. iPhone/Safari tidak didukung. Kalau printer tidak muncul saat "Cari Printer", kemungkinan printer memakai Bluetooth klasik (SPP) yang tidak didukung — gunakan "Simpan PDF" lalu cetak lewat aplikasi lain (mis. RawBT).</div>
       </div>
       <div class="settings-printer-status">
         <div>

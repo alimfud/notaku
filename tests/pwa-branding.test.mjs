@@ -26,7 +26,7 @@ test('PWA startup uses Clay and all declared icons exist at their actual sizes',
 
 test('icons folder contains only referenced assets, with a dedicated tab favicon', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const expected = ['favicon.svg', 'favicon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'].sort();
+  const expected = ['favicon.svg', 'favicon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'stamp-lunas.png'].sort();
   assert.deepEqual((await readdir(new URL('../icons/', import.meta.url))).sort(), expected);
   const favicon = await readFile(new URL('../icons/favicon.svg', import.meta.url), 'utf8');
   assert.match(favicon, /viewBox="0 0 32 32"/);

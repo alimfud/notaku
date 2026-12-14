@@ -1,41 +1,186 @@
-// bluetoothPrinter.js — cetak langsung ke printer thermal via Bluetooth
-// memakai Web Bluetooth API (BLE/GATT).
+// bluetoothPrinter.js — cetak langsung ke printer thermal via Bluetooth.
+// Mendukung dua jalur:
+// - APK Android (Capacitor): plugin BLE native (@capacitor-community/bluetooth-le)
+// - Browser/PWA: Web Bluetooth API (BLE/GATT)
 //
 // ============================== BATASAN PENTING ==============================
-// Web Bluetooth API browser HANYA bisa bicara dengan printer BLUETOOTH LOW
-// ENERGY (BLE/GATT). BANYAK printer thermal murah yang beredar (terutama yang
-// lebih tua) sebenarnya memakai BLUETOOTH KLASIK / SPP (Serial Port Profile) —
-// jenis ini TIDAK BISA diakses dari browser web sama sekali, di platform
-// manapun. Ini bukan keterbatasan kode ini, tapi keterbatasan platform web
-// (Chrome/Edge sengaja tidak mengekspos socket Bluetooth klasik ke halaman
-// web, alasan keamanan). Kalau setelah "Cari Printer" printer kamu tidak
-// muncul di daftar sama sekali, kemungkinan besar itu printer Bluetooth
-// klasik — solusinya pakai "Simpan PDF" lalu bagikan ke app seperti
-// RawBT (app Android terpisah yang bisa jembatani ke printer klasik).
-//
-// Web Bluetooth JUGA hanya didukung Chrome/Edge di Android & Desktop —
-// TIDAK didukung Safari/iOS sama sekali (kebijakan Apple).
+// Hanya mendukung printer BLUETOOTH LOW ENERGY (BLE/GATT). Printer thermal yang
+// memakai BLUETOOTH KLASIK / SPP (Serial Port Profile) TIDAK BISA diakses dari
+// browser web maupun plugin BLE ini. Kalau printer tidak muncul saat "Cari
+// Printer", kemungkinan besar itu printer Bluetooth klasik — solusinya pakai
+// "Simpan PDF" lalu bagikan ke app seperti RawBT.
+// Browser/PWA: hanya Chrome/Edge Android & Desktop (bukan Safari/iOS).
+// APK Android: butuh izin Bluetooth/Lokasi sesuai versi Android.
 // ===============================================================================
 
 import { EscPosBuilder, imageToMonochromeBits } from './escpos.js';
 
 // UUID service/characteristic yang umum dipakai modul BLE UART pada printer
 // thermal murah (banyak printer generic Cina memakai salah satu dari ini).
-// Kalau printer kamu tidak cocok dengan daftar ini, sayangnya cetak Bluetooth
-// langsung belum bisa dipakai untuk model itu.
 const KNOWN_PROFILES = [
   { service: '000018f0-0000-1000-8000-00805f9b34fb', write: '00002af1-0000-1000-8000-00805f9b34fb' },
   { service: '0000ff00-0000-1000-8000-00805f9b34fb', write: '0000ff02-0000-1000-8000-00805f9b34fb' },
   { service: '49535343-fe7d-4ae5-8fa9-9fafd205e455', write: '49535343-8841-43f4-a8d4-ecbe34729bb3' },
 ];
 
+let _mode = null; // 'native' | 'web'
 let _device = null;
 let _server = null;
 let _writeChar = null;
 let _mtu = 180; // ukuran potongan tulis per chunk (aman untuk sebagian besar BLE stack)
+let _native = null; // { deviceId, service, characteristic, name, writeWithoutResponse }
+
+function isNativeApp() {
+  return typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.();
+}
+
+function nativeBle() {
+  const plugin = window.Capacitor?.Plugins?.BluetoothLe;
+  return plugin || null;
+}
 
 function isSupported() {
+  if (isNativeApp() && nativeBle()) return true;
   return typeof navigator !== 'undefined' && !!navigator.bluetooth;
+}
+
+function bytesToHex(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0');
+  return out;
+}
+
+async function ensureNativeReady() {
+  const plugin = nativeBle();
+  if (!plugin) throw new Error('Plugin Bluetooth native tidak tersedia. Pasang ulang APK NotaKu terbaru.');
+  await plugin.initialize({ androidNeverForLocation: true });
+  // Minta aktifkan Bluetooth bila mati (Android menampilkan dialog sistem).
+  try {
+    const enabled = await plugin.isEnabled();
+    if (!enabled?.value) {
+      if (plugin.requestEnable) await plugin.requestEnable();
+      else if (plugin.enable) await plugin.enable();
+    }
+  } catch {
+    // Lanjutkan; requestDevice/connect akan memberi error yang lebih spesifik.
+  }
+  return plugin;
+}
+
+function pickNativeWritable(services) {
+  // 1) Coba profil yang sudah dikenal dulu.
+  for (const profile of KNOWN_PROFILES) {
+    const svc = (services || []).find((s) => (s.uuid || '').toLowerCase() === profile.service);
+    if (!svc) continue;
+    const chr = (svc.characteristics || []).find((c) => (c.uuid || '').toLowerCase() === profile.write);
+    if (chr) {
+      return {
+        service: svc.uuid,
+        characteristic: chr.uuid,
+        writeWithoutResponse: !!(chr.properties?.writeWithoutResponse),
+      };
+    }
+  }
+  // 2) Fallback: characteristic pertama yang bisa ditulis.
+  for (const svc of services || []) {
+    for (const chr of svc.characteristics || []) {
+      if (chr.properties?.write || chr.properties?.writeWithoutResponse) {
+        return {
+          service: svc.uuid,
+          characteristic: chr.uuid,
+          writeWithoutResponse: !!chr.properties?.writeWithoutResponse && !chr.properties?.write,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+async function connectNativeDevice(plugin, deviceId, name) {
+  // Lepas koneksi lama bila ada, agar tidak menggantung.
+  try { await plugin.disconnect({ deviceId }); } catch { /* belum tersambung */ }
+  await plugin.connect({ deviceId, timeout: 10000 });
+  let servicesResult;
+  try {
+    servicesResult = await plugin.getServices({ deviceId });
+  } catch (error) {
+    // Sebagian perangkat butuh discover eksplisit.
+    try {
+      await plugin.discoverServices({ deviceId });
+      servicesResult = await plugin.getServices({ deviceId });
+    } catch {
+      throw error;
+    }
+  }
+  const writable = pickNativeWritable(servicesResult?.services || []);
+  if (!writable) {
+    try { await plugin.disconnect({ deviceId }); } catch { /* noop */ }
+    throw new Error(`Printer "${name || 'tanpa nama'}" tersambung tapi tidak dikenali sebagai printer thermal yang didukung.`);
+  }
+  _mode = 'native';
+  _native = { deviceId, name: name || 'Printer Bluetooth', ...writable };
+  _device = { id: deviceId, name: _native.name };
+  _server = { connected: true };
+  _writeChar = { properties: { writeWithoutResponse: writable.writeWithoutResponse } };
+  return { id: deviceId, name: _native.name };
+}
+
+async function scanAndConnectNative() {
+  const plugin = await ensureNativeReady();
+  let device;
+  try {
+    device = await plugin.requestDevice({
+      services: KNOWN_PROFILES.map((p) => p.service),
+      optionalServices: KNOWN_PROFILES.map((p) => p.service),
+    });
+  } catch (error) {
+    const msg = String(error?.message || error || '');
+    if (/cancel/i.test(msg) || /dismiss/i.test(msg) || /user/i.test(msg)) {
+      throw new Error('Pemilihan printer dibatalkan.');
+    }
+    // Fallback: scan manual singkat lalu pilih perangkat BLE pertama yang
+    // punya nama (berguna bila service UUID tidak teriklankan).
+    device = await scanForDeviceFallback(plugin);
+    if (!device) throw new Error(msg || 'Printer Bluetooth tidak ditemukan. Pastikan printer BLE menyala dan dekat.');
+  }
+  return connectNativeDevice(plugin, device.deviceId || device.id, device.name || device.localName || 'Printer Bluetooth');
+}
+
+async function scanForDeviceFallback(plugin) {
+  if (!plugin.requestLEScan || !plugin.stopLEScan) return null;
+  const found = new Map();
+  let listener;
+  try {
+    if (plugin.addListener) {
+      listener = await plugin.addListener('onScanResult', (result) => {
+        const d = result?.device || result;
+        const id = d?.deviceId || d?.id;
+        if (!id) return;
+        found.set(id, { deviceId: id, name: d?.name || result?.localName || '' });
+      });
+    }
+    await plugin.requestLEScan({ allowDuplicates: false });
+    await new Promise((r) => setTimeout(r, 4500));
+  } catch {
+    return null;
+  } finally {
+    try { await plugin.stopLEScan(); } catch { /* noop */ }
+    try { await listener?.remove?.(); } catch { /* noop */ }
+  }
+  // Prioritaskan yang punya nama (printer thermal biasanya punya nama).
+  const devices = Array.from(found.values());
+  const named = devices.find((d) => d.name && d.name !== 'Printer Bluetooth');
+  return named || devices[0] || null;
+}
+
+async function reconnectSavedNative(savedDeviceId) {
+  const plugin = await ensureNativeReady();
+  try {
+    // Di Android bisa langsung connect dengan deviceId yang tersimpan.
+    return await connectNativeDevice(plugin, savedDeviceId, 'Printer Bluetooth');
+  } catch {
+    return null;
+  }
 }
 
 async function findWritableCharacteristic(server) {
@@ -45,7 +190,7 @@ async function findWritableCharacteristic(server) {
       const service = await server.getPrimaryService(profile.service);
       const char = await service.getCharacteristic(profile.write);
       return char;
-    } catch (e) { /* coba profil berikutnya */ }
+    } catch { /* coba profil berikutnya */ }
   }
   // 2) Fallback: enumerasi semua service/characteristic, cari yang bisa di-write.
   try {
@@ -56,13 +201,14 @@ async function findWritableCharacteristic(server) {
         if (c.properties.write || c.properties.writeWithoutResponse) return c;
       }
     }
-  } catch (e) { /* device tidak expose service publik apa pun */ }
+  } catch { /* device tidak expose service publik apa pun */ }
   return null;
 }
 
-/** Buka dialog pemilih perangkat Bluetooth Android/Chrome, lalu hubungkan. */
+/** Buka dialog pemilih perangkat Bluetooth, lalu hubungkan. */
 export async function scanAndConnect() {
-  if (!isSupported()) {
+  if (isNativeApp() && nativeBle()) return scanAndConnectNative();
+  if (typeof navigator === 'undefined' || !navigator.bluetooth) {
     throw new Error('Perangkat ini tidak mendukung Bluetooth langsung. Gunakan "Simpan PDF" sebagai alternatif.');
   }
   const device = await navigator.bluetooth.requestDevice({
@@ -76,12 +222,14 @@ async function connectToDevice(device) {
   const server = await device.gatt.connect();
   const writeChar = await findWritableCharacteristic(server);
   if (!writeChar) {
-    server.disconnect?.();
+    try { server.disconnect?.(); } catch { /* noop */ }
     throw new Error(`Printer "${device.name || 'tanpa nama'}" tersambung tapi tidak dikenali sebagai printer thermal yang didukung.`);
   }
+  _mode = 'web';
   _device = device;
   _server = server;
   _writeChar = writeChar;
+  _native = null;
 
   device.addEventListener('gattserverdisconnected', () => {
     _server = null;
@@ -93,33 +241,66 @@ async function connectToDevice(device) {
 
 /** Coba sambung ulang ke printer yang PERNAH dipilih sebelumnya, TANPA dialog pemilih. */
 export async function reconnectSaved(savedDeviceId) {
-  if (!isSupported() || !savedDeviceId) return null;
-  if (!navigator.bluetooth.getDevices) return null; // browser lama tidak dukung reconnect diam-diam
+  if (!savedDeviceId) return null;
+  if (isNativeApp() && nativeBle()) return reconnectSavedNative(savedDeviceId);
+  if (typeof navigator === 'undefined' || !navigator.bluetooth?.getDevices) return null;
   try {
     const devices = await navigator.bluetooth.getDevices();
     const found = devices.find((d) => d.id === savedDeviceId);
     if (!found) return null;
     return await connectToDevice(found);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
 
 export function isConnected() {
+  if (_mode === 'native') return !!(_native?.deviceId && _server?.connected);
   return !!(_server && _server.connected && _writeChar);
 }
 
 export function currentDeviceInfo() {
+  if (_mode === 'native' && _native) return { id: _native.deviceId, name: _native.name || 'Printer Bluetooth' };
   if (!_device) return null;
   return { id: _device.id, name: _device.name || 'Printer Bluetooth' };
 }
 
 export function disconnect() {
-  try { _server?.disconnect(); } catch (e) { /* noop */ }
-  _device = null; _server = null; _writeChar = null; _mtu = 180;
+  if (_mode === 'native') {
+    const plugin = nativeBle();
+    const id = _native?.deviceId;
+    _device = null; _server = null; _writeChar = null; _native = null; _mode = null; _mtu = 180;
+    if (plugin && id) { try { plugin.disconnect({ deviceId: id }); } catch { /* noop */ } }
+    return;
+  }
+  try { _server?.disconnect(); } catch { /* noop */ }
+  _device = null; _server = null; _writeChar = null; _native = null; _mode = null; _mtu = 180;
 }
 
 async function writeBytes(bytes) {
+  if (_mode === 'native') {
+    const plugin = nativeBle();
+    if (!plugin || !_native?.deviceId) throw new Error('Printer belum tersambung.');
+    for (let i = 0; i < bytes.length; i += _mtu) {
+      const chunk = bytes.slice(i, i + _mtu);
+      const value = bytesToHex(chunk);
+      const options = {
+        deviceId: _native.deviceId,
+        service: _native.service,
+        characteristic: _native.characteristic,
+        value,
+      };
+      if (_native.writeWithoutResponse && plugin.writeWithoutResponse) {
+        await plugin.writeWithoutResponse(options);
+      } else {
+        await plugin.write(options);
+      }
+      // Jeda kecil supaya buffer printer murah tidak kebanjiran data.
+      await new Promise((r) => setTimeout(r, 12));
+    }
+    return;
+  }
+
   if (!_writeChar) throw new Error('Printer belum tersambung.');
   for (let i = 0; i < bytes.length; i += _mtu) {
     const chunk = bytes.slice(i, i + _mtu);
