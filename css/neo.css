@@ -150,6 +150,7 @@
 
   /* ---------- Kartu & daftar ---------- */
   [data-page="home"] #notaList,
+  [data-page="dashboard"] .dashboard-notes #notaList,
   [data-page="customers"] .list,
   [data-page="expenses"] .list,
   [data-page="expenses"] .expense-page .expense-list,

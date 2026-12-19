@@ -220,11 +220,10 @@ async function openGlobalSearch() {
   input.focus();
 }
 
-const TOP_LEVEL_ROUTES = ['dashboard', 'home', 'products', 'customers', 'expenses', 'reports', 'settings'];
+const TOP_LEVEL_ROUTES = ['dashboard', 'products', 'customers', 'expenses', 'reports', 'settings'];
 
 const PAGE_LOADERS = {
   dashboard: () => import('./pages/dashboard.js'),
-  home: () => import('./pages/home.js'),
   sale: () => import('./pages/createSaleOrDetail.js'),
   products: () => import('./pages/products.js'),
   customers: () => import('./pages/customers.js'),
@@ -455,7 +454,8 @@ export async function checkForUpdate(silent = true) {
 function parseHash() {
   const hash = window.location.hash.replace(/^#\/?/, '');
   const parts = hash.split('/').filter(Boolean);
-  const route = parts[0] || 'dashboard';
+  const requestedRoute = parts[0] || 'dashboard';
+  const route = requestedRoute === 'home' ? 'dashboard' : requestedRoute;
   const params = parts.slice(1).map((part) => {
     try { return decodeURIComponent(part); } catch { return part; }
   });
@@ -489,7 +489,7 @@ async function handleRouteChange() {
     else b.removeAttribute('aria-current');
   });
   const drawerRoute = route === 'sale'
-    ? 'home'
+    ? 'dashboard'
     : route === 'settings' && params[0] === 'autobackup'
       ? 'settings/backup'
       : route === 'settings' && params.length
@@ -690,7 +690,7 @@ async function refreshAutomaticStatuses() {
     const changed = await applyAutomaticStatusRules();
     if (changed > 0) {
       const { route } = parseHash();
-      if (route === 'home' || route === 'dashboard' || route === 'reports') await handleRouteChange();
+      if (route === 'dashboard' || route === 'reports') await handleRouteChange();
     }
   } catch (e) {
     console.error('[runBackgroundChecks] auto-lunas/auto-complete', e);

@@ -8,43 +8,61 @@ import { navigate, setTopbarActions, setPageTitle } from '../app.js';
 let _search = '';
 let _dateFilter = 'all';   // all | today | week | month
 let _sortBy = 'pickup';    // pickup (tgl pengambilan) | created (tgl nota dibuat)
-let _onlyIncomplete = true; // fokus ke yang belum selesai secara default
 let _dashboardFilter = ''; // pickup | unpaid ketika datang dari Dashboard
+let _processFilter = 'running'; // all | running | ready | unpaid | completed
 
 export async function render(root, params = []) {
+  await renderNotesPanel(root, params);
+}
+
+export async function renderNotesPanel(root, params = [], { compact = false } = {}) {
   _dashboardFilter = ['pickup', 'unpaid'].includes(params[0]) ? params[0] : '';
+  const requestedStatus = params[0] === 'status' ? params[1] : '';
   if (_dashboardFilter) {
     _search = '';
     _dateFilter = 'all';
     _sortBy = 'pickup';
-    _onlyIncomplete = _dashboardFilter === 'pickup';
+    _processFilter = 'all';
+  } else if (['all', 'running', 'ready', 'unpaid', 'completed'].includes(requestedStatus)) {
+    _search = '';
+    _dateFilter = 'all';
+    _sortBy = 'pickup';
+    _processFilter = requestedStatus;
   }
-  setPageTitle(_dashboardFilter === 'pickup' ? 'Jadwal Pickup' : _dashboardFilter === 'unpaid' ? 'Nota Belum Lunas' : 'Daftar Nota');
-  setTopbarActions([]);
-  root.innerHTML = `
-    <div class="summary-card ${_dashboardFilter === 'pickup' ? 'summary-card-pickup' : ''}" id="summaryCard"></div>
+  if (!compact) {
+    setPageTitle(_dashboardFilter === 'pickup' ? 'Jadwal Pickup' : _dashboardFilter === 'unpaid' ? 'Nota Belum Lunas' : 'Daftar Nota');
+    setTopbarActions([]);
+  }
+  const searchControls = `
     <div class="search-row">
       <input class="search-input" id="searchInput" placeholder="Cari nama pelanggan / no. nota" value="${escapeHtml(_search)}">
     </div>
-    <div class="chip-scroll">
-      <button class="chip" data-f="all">Semua</button>
-      <button class="chip" data-f="today">Hari Ini</button>
-      <button class="chip" data-f="week">Minggu Ini</button>
-      <button class="chip" data-f="month">Bulan Ini</button>
+    <div class="home-process-tabs" role="tablist" aria-label="Filter status nota">
+      ${[['running', 'Berjalan'], ['ready', 'Siap'], ['unpaid', 'Piutang'], ['completed', 'Selesai'], ['all', 'All']].map(([value, label]) => `<button type="button" class="home-process-tab${_processFilter === value ? ' active' : ''}" data-process-filter="${value}" role="tab" aria-selected="${_processFilter === value}">${label}</button>`).join('')}
     </div>
-    <div class="home-layout-1">
-      <label class="home-layout-2">
-        <input type="checkbox" id="onlyIncompleteToggle" ${_onlyIncomplete ? 'checked' : ''}>
-        Proses
-      </label>
-      <select class="home-layout-3" id="sortSelect">
-        <option value="pickup" ${_sortBy === 'pickup' ? 'selected' : ''}>Tgl Ambil</option>
-        <option value="created" ${_sortBy === 'created' ? 'selected' : ''}>Tgl Dibuat</option>
-      </select>
-    </div>
+    <details class="home-more-filters">
+      <summary>Filter tanggal & urutan</summary>
+      <div class="chip-scroll">
+        <button class="chip" data-f="all">Semua tanggal</button>
+        <button class="chip" data-f="today">Hari Ini</button>
+        <button class="chip" data-f="week">Minggu Ini</button>
+        <button class="chip" data-f="month">Bulan Ini</button>
+      </div>
+      <div class="home-layout-1">
+        <label class="home-sort-label" for="sortSelect">Urutkan</label>
+        <select class="home-layout-3" id="sortSelect" aria-label="Urutkan nota">
+          <option value="pickup" ${_sortBy === 'pickup' ? 'selected' : ''}>Tgl Ambil</option>
+          <option value="created" ${_sortBy === 'created' ? 'selected' : ''}>Tgl Dibuat</option>
+        </select>
+      </div>
+    </details>
+  `;
+  root.innerHTML = `
+    ${compact ? '' : `<div class="summary-card ${_dashboardFilter === 'pickup' ? 'summary-card-pickup' : ''}" id="summaryCard"></div>`}
+    ${searchControls}
     ${_dashboardFilter ? `<div class="home-dashboard-filter"><span>${_dashboardFilter === 'pickup' ? 'Jadwal pengambilan 7 hari terdekat' : 'Nota belum lunas dalam 7 hari ke depan'}</span><button type="button" id="clearDashboardFilter">Lihat semua</button></div>` : ''}
     <div id="notaList" class="list"></div>
-    <button class="fab" id="fabNew" aria-label="Buat nota baru">+</button>
+    ${compact ? '' : '<button class="fab" id="fabNew" aria-label="Buat nota baru">+</button>'}
   `;
 
   root.querySelectorAll('.chip').forEach((c) => {
@@ -58,6 +76,18 @@ export async function render(root, params = []) {
       renderList(root);
     };
   });
+  root.querySelectorAll('[data-process-filter]').forEach((button) => {
+    button.onclick = () => {
+      _dashboardFilter = '';
+      _processFilter = button.dataset.processFilter;
+      root.querySelectorAll('[data-process-filter]').forEach((tab) => {
+        const active = tab === button;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+      renderList(root);
+    };
+  });
 
   let debounce;
   root.querySelector('#searchInput').oninput = (e) => {
@@ -66,10 +96,9 @@ export async function render(root, params = []) {
     debounce = setTimeout(() => renderList(root), 150);
   };
 
-  root.querySelector('#onlyIncompleteToggle').onchange = (e) => { _dashboardFilter = ''; _onlyIncomplete = e.target.checked; renderList(root); };
   root.querySelector('#sortSelect').onchange = (e) => { _dashboardFilter = ''; _sortBy = e.target.value; renderList(root); };
   root.querySelector('#clearDashboardFilter')?.addEventListener('click', () => navigate('home'));
-  root.querySelector('#fabNew').onclick = () => navigate('sale/new');
+  root.querySelector('#fabNew')?.addEventListener('click', () => navigate('sale/new'));
 
   await renderList(root);
 }
@@ -94,7 +123,7 @@ async function renderList(root) {
     sortBy: _sortBy 
   });
 
-  // Filter untuk display (berdasarkan _dateFilter, _search, _onlyIncomplete)
+  // Filter untuk display (status, tanggal, dan pencarian).
   const summaries = allMonthlySummaries.filter(s => {
     if (_dashboardFilter === 'pickup') {
       if (s.sale.completed || s.sale.saleDate < today || s.sale.saleDate > nextWeekEnd) return false;
@@ -102,9 +131,12 @@ async function renderList(root) {
       if (!['UNPAID', 'PARTIAL'].includes(s.displayStatus) || s.sale.saleDate < today || s.sale.saleDate > nextWeekEnd) return false;
     }
 
-    // Filter 1: onlyIncomplete
-    if (!_dashboardFilter && _onlyIncomplete && s.sale.completed) {
-      return false;
+    if (!_dashboardFilter) {
+      const processStatus = getProcessStatus(s.sale);
+      if (_processFilter === 'running' && (s.sale.completed || processStatus === PROCESS_STATUS.READY)) return false;
+      if (_processFilter === 'ready' && processStatus !== PROCESS_STATUS.READY) return false;
+      if (_processFilter === 'unpaid' && !['UNPAID', 'PARTIAL'].includes(s.displayStatus)) return false;
+      if (_processFilter === 'completed' && !s.sale.completed) return false;
     }
     
     // Filter 2: Search
@@ -147,7 +179,8 @@ async function renderList(root) {
   const monthCount = monthSummaries.length;
 
   const filteredValue = summaries.reduce((total, summary) => total + (_dashboardFilter === 'unpaid' ? Math.max(0, summary.remaining) : summary.sale.total), 0);
-  root.querySelector('#summaryCard').innerHTML = _dashboardFilter ? `
+  const summaryCard = root.querySelector('#summaryCard');
+  if (summaryCard) summaryCard.innerHTML = _dashboardFilter ? `
     <div class="summary-block">
       <div class="summary-label">${_dashboardFilter === 'pickup' ? 'Jadwal Terdekat' : 'Total Piutang'}</div>
       <div class="summary-value">${_dashboardFilter === 'pickup' ? `${summaries.length} nota` : rupiah(filteredValue)}</div>
@@ -171,10 +204,25 @@ async function renderList(root) {
 
   const listEl = root.querySelector('#notaList');
   if (!summaries.length) {
+    const emptyMessage = _dashboardFilter === 'pickup'
+      ? 'Tidak ada jadwal pengambilan dalam 7 hari ke depan. 🎉'
+      : _dashboardFilter === 'unpaid'
+        ? 'Tidak ada nota belum lunas dalam periode ini. 🎉'
+        : _processFilter === 'ready'
+          ? 'Belum ada nota yang siap diambil.'
+          : _processFilter === 'completed'
+            ? 'Belum ada nota yang selesai.'
+            : _processFilter === 'unpaid'
+              ? 'Tidak ada nota yang belum lunas.'
+            : _processFilter === 'running'
+              ? 'Tidak ada nota yang sedang berjalan. 🎉'
+              : _search.trim() || _dateFilter !== 'all'
+                ? 'Tidak ada nota yang cocok dengan filter.'
+                : 'Belum ada nota.<br>Ketuk tombol + untuk membuat nota pertama.';
     listEl.innerHTML = `
       <div class="empty-state">
         <svg viewBox="0 0 24 24"><path d="M5 3h14v18l-3.5-2.2L12 21l-3.5-2.2L5 21V3z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-        <p>${_dashboardFilter === 'pickup' ? 'Tidak ada jadwal pengambilan dalam 7 hari ke depan. 🎉' : _dashboardFilter === 'unpaid' ? 'Tidak ada nota belum lunas dalam periode ini. 🎉' : _onlyIncomplete ? 'Tidak ada nota yang perlu dikerjakan. 🎉' : 'Belum ada nota.<br>Ketuk tombol + untuk membuat nota pertama.'}</p>
+        <p>${emptyMessage}</p>
       </div>`;
     return;
   }

@@ -47,7 +47,7 @@
   .sale-checkout { background:#e1e9d4 !important; max-width:720px !important; z-index:25; }
   .sale-checkout .btn { width:100%; }
   #pageRoot[data-page="sale-new"], #pageRoot[data-page="sale-edit"], #pageRoot[data-page="sale-detail"] { width:100%; max-width:720px; margin:0 auto; }
-  [data-page="home"] #notaList, [data-page="customers"] .list, [data-page="expenses"] .list { background:#fff7ed; border:1px solid var(--outline); border-radius:18px; overflow:hidden; margin:0 16px; }
+  [data-page="home"] #notaList, [data-page="dashboard"] .dashboard-notes #notaList, [data-page="customers"] .list, [data-page="expenses"] .list { background:#fff7ed; border:1px solid var(--outline); border-radius:18px; overflow:hidden; margin:0 16px; }
   [data-page="home"] .row-title { white-space:normal; }
   [data-page="home"] .row-money { font-variant-numeric:tabular-nums; }
   [data-page="home"] .row-status { display:inline-block; background:#f3e8dc; border-radius:5px; padding:3px 6px; }

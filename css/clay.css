@@ -180,6 +180,7 @@
 
   /* ---------- Kartu clay ---------- */
   [data-page="home"] #notaList,
+  [data-page="dashboard"] .dashboard-notes #notaList,
   [data-page="customers"] .list,
   [data-page="expenses"] .list,
   [data-page="expenses"] .expense-page .expense-list,
@@ -325,7 +326,7 @@
   [data-page="reports"] .reports-layout-15 {
     background:linear-gradient(150deg,#79b09b 0%,#5d9680 55%,#4d8670 100%); color:#fff;
     border:1px solid rgba(255,255,255,.5); border-radius:32px;
-    box-shadow:0 20px 28px -12px rgba(70,130,105,.65), inset 0 3px 5px rgba(255,255,255,.45), inset 0 -5px 10px rgba(30,80,60,.22);
+    box-shadow:0 5px 28px -12px rgba(70,130,105,.65), inset 0 3px 5px rgba(255,255,255,.45), inset 0 -5px 10px rgba(30,80,60,.22);
   }
   .summary-card, [data-page="expenses"] .expense-summary {
     background:linear-gradient(150deg,#f6a27d 0%,#ee7f58 55%,#e46a42 100%); color:#fff;
