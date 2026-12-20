@@ -45,7 +45,7 @@ export async function renderNotesPanel(root, params = [], { compact = false } = 
       <input class="search-input" id="searchInput" placeholder="Cari nama pelanggan / no. nota" value="${escapeHtml(_search)}">
     </div>
     <div class="home-process-tabs" role="tablist" aria-label="Filter status nota">
-      ${[['running', 'Berjalan'], ['ready', 'Selesai'], ['unpaid', 'Piutang'], ['all', allLabel]].map(([value, label]) => `<button type="button" class="home-process-tab${_processFilter === value ? ' active' : ''}" data-process-filter="${value}" role="tab" aria-selected="${_processFilter === value}">${label}</button>`).join('')}
+      ${[['running', 'Berjalan'], ['ready', 'Siap'], ['unpaid', 'Piutang'], ['all', allLabel]].map(([value, label]) => `<button type="button" class="home-process-tab${_processFilter === value ? ' active' : ''}" data-process-filter="${value}" role="tab" aria-selected="${_processFilter === value}">${label}</button>`).join('')}
     </div>
     ${isReminderMode ? '' : `<details class="home-more-filters">
       <summary>Filter tanggal & urutan</summary>
@@ -261,7 +261,7 @@ async function renderList(root) {
 
   const listEl = root.querySelector('#notaList');
 
-  // Mode "Selesai" dipakai sebagai menu Jadwal & Pengingat agar tidak ada dua
+  // Mode "Siap" dipakai sebagai menu Jadwal & Pengingat agar tidak ada dua
   // tampilan terpisah. Isi utama memakai daftar pengingat yang sama.
   if (_processFilter === 'ready' && !_dashboardFilter) {
     const settings = await getSettings().catch(() => ({}));
@@ -340,7 +340,7 @@ async function renderList(root) {
     const dateLabel = _sortBy === 'created'
       ? new Date(s.sale.createdAt).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
       : `${dateShort(s.sale.saleDate)} • ${s.sale.saleTime}`;
-    // Baris "SUDAH DIAMBIL" dibedakan lewat tint halus, bukan opacity —
+    // Baris "SELESAI/SUDAH DIAMBIL" dibedakan lewat tint halus, bukan opacity —
     // nama, tanggal, status, dan harga harus tetap terbaca jelas.
     return `
       <button class="row${pickedUp ? ' row-done' : ''}" data-id="${escapeHtml(s.sale.id)}">

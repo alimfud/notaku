@@ -56,37 +56,31 @@
 [data-page="home"] .home-dashboard-filter button { flex:0 0 auto; padding:5px 7px; border:0; border-radius:7px; background:var(--primary); color:#fff; font:700 10px var(--font); }
 
 /* Mode "Siap" menampilkan jadwal/pengingat dengan kartu yang sama seperti daftar nota. */
-[data-page="home"] .home-reminder-line { margin-top:3px; color:var(--primary); font-size:15.5px; font-weight:600; line-height:1.35; }
+[data-page="home"] .home-reminder-line { margin-top:3px; color:var(--primary); font-size:15.5px; font-weight:700; line-height:1.35; }
 [data-page="home"] .home-reminder-wa { display:inline-flex; align-items:center; justify-content:center; margin-top:4px; padding:4px 8px; border:1px solid #9acdad; border-radius:999px; background:#d9f2e1; color:#227447; font:800 9px/1 var(--font); text-decoration:none; }
 [data-page="home"] .home-reminder-wa:active { transform:scale(.96); }
 
-/* Avatar nota: ikon tanggal (bulan atas, tanggal bawah) gaya kartu 3D sesuai tema. */
+/* Avatar nota: ikon tanggal (bulan atas, tanggal bawah), ramping + 3D ringan. */
 [data-page="home"] .row .avatar.nota-avatar-date {
-  width:40px;
-  height:42px;
+  width:34px;
+  height:38px;
   padding:0;
-  border:1px solid color-mix(in srgb,var(--primary) 16%, #c9ced8);
-  border-bottom-color:color-mix(in srgb,var(--ink) 18%, #b8beca);
-  border-radius:10px;
-  background:linear-gradient(180deg,#ffffff 0%,#f3f4f8 58%,#e7e9f0 100%);
+  border:1px solid color-mix(in srgb,var(--primary) 14%, #cfd4dd);
+  border-bottom-color:color-mix(in srgb,var(--ink) 14%, #bfc6d2);
+  border-radius:8px;
+  background:linear-gradient(180deg,#ffffff 0%,#f2f4f8 100%);
   color:var(--ink);
-  box-shadow:
-    0 1px 0 rgba(255,255,255,.95),
-    0 4px 0 #d7dbe4,
-    0 6px 10px rgba(35,32,58,.16),
-    inset 0 1px 0 rgba(255,255,255,1),
-    inset 0 -2px 0 rgba(35,32,58,.06);
-  transform:translateY(-1px);
+  box-shadow:0 2px 0 #d9dde5, 0 3px 5px rgba(35,32,58,.10);
+  transform:none;
   overflow:hidden;
 }
 [data-page="home"] .row .avatar.nota-avatar-date > span { transform:none; }
-[data-page="home"] .nota-date-icon { display:grid; width:100%; height:100%; grid-template-rows:15px 1fr; text-align:center; line-height:1; }
-[data-page="home"] .nota-date-icon small { display:block; background:linear-gradient(180deg,#f07167 0%,#dd554d 100%); color:#fff; font-size:7px; font-weight:800; line-height:15px; letter-spacing:.03em; box-shadow:inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.12); }
-[data-page="home"] .nota-date-icon b { align-self:center; color:var(--ink); font-size:16px; font-weight:800; line-height:1; text-shadow:0 1px 0 rgba(255,255,255,.9), 0 2px 0 rgba(35,32,58,.06); }
-html[data-theme="clay"] [data-page="home"] .row .avatar.nota-avatar-date { border:0; background:linear-gradient(180deg,#fbf5e8,#efe3c8); box-shadow:6px 6px 12px rgba(166,150,116,.45), -4px -4px 10px rgba(255,252,245,.9), inset 0 1px 0 rgba(255,255,255,.8); }
-html[data-theme="clay"] [data-page="home"] .nota-date-icon b { text-shadow:0 1px 0 rgba(255,252,245,.9); }
-html[data-theme="dark"] [data-page="home"] .row .avatar.nota-avatar-date { border:1px solid rgba(255,255,255,.08); border-bottom-color:rgba(0,0,0,.45); background:linear-gradient(180deg,#202860 0%,#151c4a 100%); box-shadow:0 1px 0 rgba(255,255,255,.08), 0 4px 0 #0a1030, 0 7px 12px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.1); }
-html[data-theme="dark"] [data-page="home"] .nota-date-icon b { color:var(--ink); text-shadow:0 1px 0 rgba(0,0,0,.35); }
+[data-page="home"] .nota-date-icon { display:grid; width:100%; height:100%; grid-template-rows:13px 1fr; text-align:center; line-height:1; }
+[data-page="home"] .nota-date-icon small { display:block; background:linear-gradient(180deg,#ee6d63 0%,#df564f 100%); color:#fff; font-size:6.5px; font-weight:800; line-height:13px; letter-spacing:.02em; }
+[data-page="home"] .nota-date-icon b { align-self:center; color:var(--ink); font-size:14px; font-weight:800; line-height:1; }
+html[data-theme="clay"] [data-page="home"] .row .avatar.nota-avatar-date { border:0; background:linear-gradient(180deg,#fbf5e8,#efe4cb); box-shadow:4px 4px 8px rgba(166,150,116,.28), -3px -3px 7px rgba(255,252,245,.85); }
+html[data-theme="dark"] [data-page="home"] .row .avatar.nota-avatar-date { border:1px solid rgba(255,255,255,.08); border-bottom-color:rgba(0,0,0,.4); background:linear-gradient(180deg,#20285d 0%,#161d4a 100%); box-shadow:0 2px 0 #0b1132, 0 4px 8px rgba(0,0,0,.28); }
+html[data-theme="dark"] [data-page="home"] .nota-date-icon b { color:var(--ink); }
 
 @media (max-width: 340px) {
   [data-page="home"] .chip-scroll {

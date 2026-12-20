@@ -1,4 +1,4 @@
 {
-  "version": "1.36.30",
-  "notes": "Merapikan tampilan jadwal/nota, ikon tanggal 3D, dan status selesai."
+  "version": "1.36.31",
+  "notes": "Koreksi status selesai/siap, bold nama nota, dan ikon tanggal lebih ramping."
 }

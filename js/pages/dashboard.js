@@ -44,7 +44,7 @@ export async function render(root, params = []) {
       <section class="dashboard-stats" aria-label="Ringkasan nota">
         ${[
           ['running', 'Berjalan', counts.running, 'home/status/running'],
-          ['ready', 'Selesai', counts.ready, 'home/status/ready'],
+          ['ready', 'Siap diambil', counts.ready, 'home/status/ready'],
           ['unpaid', 'Belum lunas', counts.unpaid, 'home/status/unpaid'],
         ].map(([kind, label, count, route]) => `<button class="dashboard-stat dashboard-stat--${kind}" data-go="${route}"><span class="dashboard-stat-icon" aria-hidden="true">${statIcon(kind)}</span><strong>${count}</strong><small>${label}</small></button>`).join('')}
       </section>

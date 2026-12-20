@@ -26,8 +26,8 @@ export const PROCESS_STATUS = {
 export const PROCESS_STATUS_LABEL = {
   NEW: 'BARU',
   IN_PROGRESS: 'DIKERJAKAN',
-  READY: 'SELESAI',
-  PICKED_UP: 'SUDAH DIAMBIL',
+  READY: 'SIAP DIAMBIL',
+  PICKED_UP: 'SELESAI',
 };
 
 export function getProcessStatus(sale) {
@@ -35,7 +35,7 @@ export function getProcessStatus(sale) {
     ? sale.processStatus
     : sale?.completed ? PROCESS_STATUS.PICKED_UP : PROCESS_STATUS.NEW;
   if (stored === PROCESS_STATUS.PICKED_UP || sale?.completed) return PROCESS_STATUS.PICKED_UP;
-  // Otomatis jadi SELESAI (siap/masuk jadwal) saat sudah masuk jadwal / H-7 dari tanggal pengambilan.
+  // Otomatis jadi SIAP DIAMBIL saat sudah masuk jadwal / H-7 dari tanggal pengambilan.
   const saleDate = sale?.saleDate;
   if (typeof saleDate === 'string' && saleDate) {
     const today = todayDbDate();

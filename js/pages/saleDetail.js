@@ -86,8 +86,8 @@ async function draw(root, saleId) {
   root.innerHTML = `
     ${sale.autoMarkedPaid || sale.autoCompleted ? `
       <div class="receipt-alert">
-        <div class="receipt-alert-text"><b>LUNAS dan SUDAH DIAMBIL otomatis</b> karena tanggal pengambilan telah lewat. Jika pesanan sebenarnya belum diambil, ubah Status Proses di bawah atau tekan tombol <b>Belum Diambil</b>. DP dan pembayaran manual tetap tersimpan.</div>
-        <button id="revertAutoBtn" class="receipt-alert-action">Belum Diambil</button>
+        <div class="receipt-alert-text"><b>LUNAS dan SELESAI otomatis</b> karena tanggal pengambilan telah lewat. Jika pesanan sebenarnya belum diambil, ubah Status Proses di bawah atau tekan tombol <b>Belum Selesai</b>. DP dan pembayaran manual tetap tersimpan.</div>
+        <button id="revertAutoBtn" class="receipt-alert-action">Belum Selesai</button>
       </div>` : ''}
     <section class="sale-process-card">
       <div class="sale-process-card-copy"><small>STATUS PROSES PESANAN</small><strong>${PROCESS_STATUS_LABEL[processStatus]}</strong></div>
@@ -166,8 +166,8 @@ async function draw(root, saleId) {
   if (revertBtn) {
     revertBtn.onclick = async () => {
       const confirmed = await confirmDialog({
-        title: 'Pesanan Belum Diambil?',
-        message: 'Pelunasan otomatis akan dihapus dan status proses dikembalikan ke BARU. DP serta pembayaran manual tetap tersimpan. Setelah itu status dapat diubah menjadi DIKERJAKAN atau SELESAI.',
+        title: 'Pesanan Belum Selesai?',
+        message: 'Pelunasan otomatis akan dihapus dan status proses dikembalikan ke BARU. DP serta pembayaran manual tetap tersimpan. Setelah itu status dapat diubah menjadi DIKERJAKAN atau SIAP DIAMBIL.',
         confirmLabel: 'Ya, Belum Diambil',
       });
       if (!confirmed) return;
