@@ -26,14 +26,25 @@ export const PROCESS_STATUS = {
 export const PROCESS_STATUS_LABEL = {
   NEW: 'BARU',
   IN_PROGRESS: 'DIKERJAKAN',
-  READY: 'SIAP DIAMBIL',
+  READY: 'SELESAI',
   PICKED_UP: 'SUDAH DIAMBIL',
 };
 
 export function getProcessStatus(sale) {
-  return PROCESS_STATUS_LABEL[sale?.processStatus]
+  const stored = PROCESS_STATUS_LABEL[sale?.processStatus]
     ? sale.processStatus
     : sale?.completed ? PROCESS_STATUS.PICKED_UP : PROCESS_STATUS.NEW;
+  if (stored === PROCESS_STATUS.PICKED_UP || sale?.completed) return PROCESS_STATUS.PICKED_UP;
+  // Otomatis jadi SELESAI (siap/masuk jadwal) saat sudah masuk jadwal / H-7 dari tanggal pengambilan.
+  const saleDate = sale?.saleDate;
+  if (typeof saleDate === 'string' && saleDate) {
+    const today = todayDbDate();
+    const nextWeek = new Date();
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    const nextWeekKey = dbDate(nextWeek);
+    if (saleDate <= nextWeekKey) return PROCESS_STATUS.READY;
+  }
+  return stored;
 }
 
 /**

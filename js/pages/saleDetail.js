@@ -167,7 +167,7 @@ async function draw(root, saleId) {
     revertBtn.onclick = async () => {
       const confirmed = await confirmDialog({
         title: 'Pesanan Belum Diambil?',
-        message: 'Pelunasan otomatis akan dihapus dan status proses dikembalikan ke BARU. DP serta pembayaran manual tetap tersimpan. Setelah itu status dapat diubah menjadi DIKERJAKAN atau SIAP DIAMBIL.',
+        message: 'Pelunasan otomatis akan dihapus dan status proses dikembalikan ke BARU. DP serta pembayaran manual tetap tersimpan. Setelah itu status dapat diubah menjadi DIKERJAKAN atau SELESAI.',
         confirmLabel: 'Ya, Belum Diambil',
       });
       if (!confirmed) return;

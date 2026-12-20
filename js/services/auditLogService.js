@@ -47,7 +47,7 @@ export function formatAuditDetails(details) {
   if (!text.includes(marker)) {
     return text
       .replace(/^Status proses nota (.+?): (NEW|IN_PROGRESS|READY|PICKED_UP)$/i, (_, invoice, status) => {
-        const labels = { NEW: 'Baru', IN_PROGRESS: 'Dikerjakan', READY: 'Siap diambil', PICKED_UP: 'Sudah diambil' };
+        const labels = { NEW: 'Baru', IN_PROGRESS: 'Dikerjakan', READY: 'Selesai', PICKED_UP: 'Sudah diambil' };
         return `Status proses nota ${invoice}: ${labels[status.toUpperCase()] || status}`;
       });
   }

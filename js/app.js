@@ -403,15 +403,22 @@ export function navigateBack() {
     try {
       if (sessionStorage.getItem('notaku-google-returned') === '1') {
         sessionStorage.removeItem('notaku-google-returned');
-        navigate('home');
+        navigate('dashboard');
         return;
       }
     } catch { /* private mode */ }
   }
+  const { route, params } = parseHash();
+  // Shortcut dashboard status membuka tampilan filter yang sama; back harus
+  // langsung ke beranda utama, bukan menelusuri riwayat filter.
+  if (route === 'dashboard' && params[0] === 'status') {
+    navigate('dashboard');
+    return;
+  }
   if (window.history.length > 1) {
     history.back();
   } else {
-    navigate('home');
+    navigate('dashboard');
   }
 }
 
@@ -469,7 +476,8 @@ async function handleRouteChange() {
   delete pageRoot.dataset.formDirty;
   const { route, params } = parseHash();
 
-  const isTopLevel = TOP_LEVEL_ROUTES.includes(route) && params.length === 0;
+  const isDashboardStatus = route === 'dashboard' && params[0] === 'status';
+  const isTopLevel = (TOP_LEVEL_ROUTES.includes(route) && params.length === 0) || isDashboardStatus;
   const hasWideSidebar = window.matchMedia('(min-width:800px)').matches;
   const keepDesktopSettingsNav = route === 'settings' && hasWideSidebar;
   btnBack.classList.toggle('hidden', isTopLevel);
